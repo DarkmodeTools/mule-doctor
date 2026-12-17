@@ -53,3 +53,7 @@ npm run harness -- --binary ../rust-mule/target/release/rust-mule --work ./trial
 ```
 
 External mode connects to the local bridge over TCP, copies the supplied contacts into each profile's primary and fallback seed files and leaves routing settings at their defaults. The lab must support simultaneous sessions. Do not supply production profiles, public seed lists or personal files.
+
+## Failure review
+
+Inspect the incident IDs in the report with the [incident review CLI](triage.md). Keep the original verdict when recording a fix or an independent retest.

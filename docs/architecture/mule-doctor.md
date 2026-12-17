@@ -1032,3 +1032,7 @@ Future versions may allow the LLM to:
 4. observe its behavior
 
 The sandbox node will run separately from the primary node to avoid disrupting the live test network.
+
+## Harness incident ownership
+
+The standalone harness owns its private run directory. The policy in `src/incidents/policy.ts` assigns severity from typed errors or measurement rules. The store serializes detections and operator transitions across local processes. The [triage workflow](../triage.md) preserves run verdicts independently of review decisions.

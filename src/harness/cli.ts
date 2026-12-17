@@ -1,3 +1,5 @@
+import { IncidentStore } from "../incidents/store.js";
+import { failureCode, IntegrityError } from "../incidents/policy.js";
 import { parseArgs } from "node:util";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -54,8 +56,12 @@ async function main() {
   const mode = options.sam ? "external-sam" : "loopback";
   const started = Date.now();
   const controller = new AbortController();
-  const abort = () => controller.abort();
-  const timer = setTimeout(abort, bounded(args.timeout, 86400) * 1000);
+  let interrupted = false;
+  const abort = () => {
+    interrupted = true;
+    controller.abort();
+  };
+  const timer = setTimeout(() => controller.abort(), bounded(args.timeout, 86400) * 1000);
   process.on("SIGINT", abort);
   process.on("SIGTERM", abort);
   const stages: { name: Stage; elapsedMs: number }[] = [];
@@ -67,16 +73,38 @@ async function main() {
   let lab: Awaited<ReturnType<typeof openLab>> | undefined;
   let evidence;
   let failure;
+  let store: IncidentStore | undefined;
+  const incidentIds: string[] = [];
+  const vector = vectors[args.case as Case];
+  async function reportIncident(stage: Stage, error: unknown) {
+    if (!store) return;
+    const incident = await store.record(
+      failureCode(stage, error),
+      stage === "verification" || stage === "download"
+        ? ["publisher", "searcher"]
+        : ["publisher", "searcher", "index"],
+      {
+        stage,
+        cycle: 1,
+        elapsedMs: Date.now() - started,
+        fixtureId: vector.id,
+        expectedBytes: vector.size,
+        expectedSha256: vector.sha256,
+        actualSha256: error instanceof IntegrityError ? error.actualSha256 : undefined,
+        observedBytes: error instanceof IntegrityError ? error.observedBytes : undefined,
+      },
+    );
+    incidentIds.push(incident.id);
+  }
   stage("setup");
   try {
-    lab = await openLab(options, controller.signal);
-    evidence = await runTransfer(
-      lab.diagnostics,
-      vectors[args.case as Case],
-      controller.signal,
-      stage,
-    );
+    lab = await openLab(options, controller.signal, (root) => {
+      store = new IncidentStore(root);
+    });
+    evidence = await runTransfer(lab.diagnostics, vector, controller.signal, stage);
   } catch (error) {
+    if (!interrupted || error instanceof IntegrityError)
+      await reportIncident(stages.at(-1)!.name, error);
     failure = {
       stage: stages.at(-1)?.name,
       reason: controller.signal.aborted ? "aborted or timed out" : String(error),
@@ -86,7 +114,8 @@ async function main() {
     stage("shutdown");
     try {
       await lab?.close();
-    } catch {
+    } catch (error) {
+      await reportIncident("shutdown", error);
       failure = { stage: "shutdown", reason: "Could not stop every managed node" };
     }
     clearTimeout(timer);
@@ -99,6 +128,7 @@ async function main() {
     fixture: args.case,
     passed: !!evidence && !failure,
     stages,
+    incidentIds,
     evidence,
     failure,
     elapsedMs: Date.now() - started,
