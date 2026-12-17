@@ -1,3 +1,4 @@
+import { timeline, republishCooldown, failureDetails, distanceOrder } from "./kadEvidence.js";
 import { appendFile, mkdir, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -15,6 +16,8 @@ export interface RunState {
   id: string;
   startedAt: string;
   mode: string;
+  kadCase?: string;
+  expectedAttempts?: number;
   durationMs: number;
   intervalMs: number;
   sampleMs: number;
@@ -41,6 +44,8 @@ export async function soak(opts: Options, interrupt: AbortSignal) {
   const state: RunState = {
     id: randomUUID(),
     startedAt: new Date().toISOString(),
+    kadCase: opts.schedule?.name,
+    expectedAttempts: opts.schedule?.attempts,
     mode: opts.sam ? "external-sam" : "loopback",
     durationMs: opts.durationMs,
     intervalMs: opts.interval,
@@ -79,7 +84,9 @@ export async function soak(opts: Options, interrupt: AbortSignal) {
   async function monitor(lab: Lab) {
     while (!signal.aborted) {
       const excluded = restarting;
-      const clients = await Promise.all(ids.map((id) => sample(lab.diagnostics, id)));
+      const clients = await Promise.all(
+        ids.map((id) => sample(lab.diagnostics, id, !!opts.schedule)),
+      );
       if (signal.aborted) return;
       state.samples++;
       state.clients = clients;
@@ -123,10 +130,12 @@ export async function soak(opts: Options, interrupt: AbortSignal) {
   }
 
   async function transfer(lab: Lab, pair: { publisher: string; searcher: string }) {
-    const vector = await freshVector(state.cycle);
+    const vector = await freshVector(state.cycle, opts.schedule?.batches[state.cycle - 1].size);
     const task = { ...pair, stage: "readiness" as Stage, bytes: 0, size: vector.size };
     state.active.push(task);
     const began = elapsed();
+    const history = opts.schedule ? timeline(() => elapsed() - began) : undefined;
+    let failure: ReturnType<typeof failureDetails> | undefined;
     const affected = [pair.publisher, pair.searcher];
     const event = {
       cycle: state.cycle,
@@ -156,6 +165,7 @@ export async function soak(opts: Options, interrupt: AbortSignal) {
           task.bytes = bytes;
           lastProgress = elapsed();
         },
+        history?.trace,
       );
       const publisher = lab.records.find((row) => row.id === pair.publisher)!;
       // Retain verified bytes outside the share so reindex cannot republish old jobs.
@@ -172,14 +182,18 @@ export async function soak(opts: Options, interrupt: AbortSignal) {
       state.completed++;
       state.bytes += vector.size;
     } catch (error) {
+      if (history) failure = failureDetails(error, limit.aborted, signal.aborted);
       if (signal.aborted && !(error instanceof IntegrityError)) return;
       state.failed++;
+      const cooldownRemainingSecs = republishCooldown(history?.events.at(-1));
       const code =
         error instanceof IntegrityError
           ? "integrity"
           : stalled.signal.aborted
             ? "stalled"
-            : failureCode(task.stage, error);
+            : cooldownRemainingSecs
+              ? "publication_cooldown"
+              : failureCode(task.stage, error);
       if (policy[code] === "P0" || policy[code] === "P1") {
         failed = true;
         stop.abort();
@@ -188,6 +202,7 @@ export async function soak(opts: Options, interrupt: AbortSignal) {
         stage: task.stage,
         cycle: state.cycle,
         elapsedMs: elapsed(),
+        cooldownRemainingSecs,
         searchOutcome: error instanceof DiscoveryMiss ? error.outcome : undefined,
         fixtureId: vector.id,
         expectedSha256: vector.sha256,
@@ -206,6 +221,21 @@ export async function soak(opts: Options, interrupt: AbortSignal) {
     } finally {
       clearInterval(guard);
       state.active = state.active.filter((entry) => entry !== task);
+      if (history) {
+        const dispatch = history.events.find((e) => e.event === "dispatch");
+        await journal("kad", {
+          runId: state.id,
+          kadCase: state.kadCase,
+          ...event,
+          startMs: began,
+          elapsedMs: elapsed() - began,
+          lastStage: task.stage,
+          failure,
+          keywordDistanceOrder: distanceOrder(ids, lab.loopbackKadIds, dispatch?.keywordId),
+          fileDistanceOrder: distanceOrder(ids, lab.loopbackKadIds, vector.id),
+          events: history.events,
+        });
+      }
     }
   }
   try {
@@ -230,7 +260,9 @@ export async function soak(opts: Options, interrupt: AbortSignal) {
     state.workloadStartedMs = elapsed();
     const end = state.workloadStartedMs + opts.durationMs;
     while (elapsed() < end && !signal.aborted) {
-      const batch = pairs(ids, ++state.cycle, opts.parallel);
+      const planned = opts.schedule?.batches[state.cycle];
+      state.cycle++;
+      const batch = planned?.pairs ?? pairs(ids, state.cycle, opts.parallel);
       if (opts.restartEvery && state.cycle > 1 && (state.cycle - 1) % opts.restartEvery === 0) {
         phase = "readiness";
         restarting = batch[0].searcher;
@@ -244,7 +276,7 @@ export async function soak(opts: Options, interrupt: AbortSignal) {
       const results = await Promise.allSettled(batch.map((pair) => transfer(lab, pair)));
       const rejection = results.find((r) => r.status === "rejected");
       if (rejection) throw rejection.reason;
-      if (signal.aborted) break;
+      if (signal.aborted || state.cycle === opts.schedule?.batches.length) break;
       await sleep(Math.min(opts.interval, Math.max(0, end - elapsed())), undefined, { signal });
     }
   } catch (error) {
@@ -272,6 +304,19 @@ export async function soak(opts: Options, interrupt: AbortSignal) {
         elapsedMs: elapsed(),
       });
     }
+  }
+  if (
+    !failed &&
+    !interrupt.aborted &&
+    opts.schedule &&
+    state.completed + state.failed !== opts.schedule.attempts
+  ) {
+    failed = true;
+    await store.record("schedule_incomplete", ids, {
+      stage: "setup",
+      cycle: state.cycle,
+      elapsedMs: elapsed(),
+    });
   }
   // A short window can expire before a requested restart ever happens.
   if (!failed && !interrupt.aborted && opts.restartEvery && state.restarts === 0) {

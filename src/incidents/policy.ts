@@ -10,6 +10,8 @@ export const policy = {
   transfer: "P2",
   discovery: "P2",
   stalled: "P2",
+  publication_cooldown: "P2",
+  schedule_incomplete: "P2",
   restart_missing: "P2",
   peer_loss: "P2",
   memory_growth: "P3",
@@ -21,6 +23,7 @@ export type Evidence = {
   cycle: number;
   elapsedMs: number;
   searchOutcome?: "timed_out" | "completed_empty";
+  cooldownRemainingSecs?: number;
   expectedBytes?: number;
   observedBytes?: number;
   consecutive?: number;
@@ -80,6 +83,7 @@ export function evidenceOf(input: Evidence): Evidence {
   for (const key of [
     "cycle",
     "elapsedMs",
+    "cooldownRemainingSecs",
     "expectedBytes",
     "observedBytes",
     "consecutive",

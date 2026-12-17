@@ -78,6 +78,7 @@ export async function openLab(
     }
     return {
       records,
+      loopbackKadIds: bridge?.kadIds,
       restart: (id: string) => manager.restartInstance(id),
       diagnostics: new ManagedInstanceDiagnosticsService(manager, { httpTimeoutMs: 5000 }, signal),
       close,

@@ -153,6 +153,8 @@ Use the [soak runner](docs/soak.md) for repeated verified transfers, resource me
 npm run soak -- --binary ../rust-mule/target/release/rust-mule --work ./trial-soak-01 --duration 30m --interval 2m
 ```
 
+Use the [KAD diagnostic cases](docs/kad-diagnostics.md) to isolate repeat discovery and source lookup failures.
+
 ## Review a run
 
 Set a private `MULE_DOCTOR_UI_AUTH_TOKEN` and run `npm run dashboard -- ./trial-soak-01`. The [dashboard guide](docs/dashboard.md) covers client metrics, human review and optional strictly validated investigations. Model calls and external alerts are off by default in the standalone dashboard.

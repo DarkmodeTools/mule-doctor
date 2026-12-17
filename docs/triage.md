@@ -1,6 +1,6 @@
 # Harness milestones and incident review
 
-Review the three branches in order after #119. Each pull request targets its predecessor. After a squash merge, transplant only the next milestone onto the new base before retargeting. Check the diff before merging.
+The three milestones landed after the verified transfer harness in #119. See the [handoff](governance/handoff.md) for qualification results.
 
 | Milestone | Deliverable | Acceptance check |
 | --- | --- | --- |
@@ -16,8 +16,10 @@ Each working directory owns its incident history. A single transfer failure prod
 | --- | --- | --- |
 | P0 | Wrong output digest, unexpected output type or length, file replacement, or confirmed zero-filled upload | Stop the affected run. Preserve both payloads for comparison. |
 | P1 | Setup, process exit, unavailability or shutdown failure | Check process and readiness evidence. |
-| P2 | Discovery, source lookup or transfer failure, stalled progress or loss of peers | Inspect KAD, upload and download observations together. |
+| P2 | Discovery, source lookup or transfer failure, stalled progress, loss of peers or missing restart or diagnostic coverage | Inspect KAD, upload and download observations together. |
 | P3 | Sustained memory growth | Compare process samples with baseline before diagnosing a leak. |
+
+The [KAD cases](kad-diagnostics.md) distinguish active republish cooldowns and missing scheduled attempts as separate P2 incidents.
 
 The single-transfer runner observes phase failures. Continuous observations such as peer loss require the soak sampler. Absence of publisher evidence fails verification without asserting data corruption. A timeout during readiness indicates the configured deadline expired, which can happen during normal bootstrap.
 

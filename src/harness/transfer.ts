@@ -1,3 +1,4 @@
+import type { Trace } from "../instances/discoveryTrace.js";
 import { IntegrityError } from "../incidents/policy.js";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -47,6 +48,7 @@ export async function runTransfer(
   stage: (name: Stage) => void,
   pair = { publisher: "publisher", searcher: "searcher" },
   progress?: (bytes: number) => void,
+  trace?: Trace,
 ) {
   const publisher = await diagnostics.getInstanceRecord(pair.publisher);
   const searcher = await diagnostics.getInstanceRecord(pair.searcher);
@@ -77,6 +79,7 @@ export async function runTransfer(
     signal,
     pollIntervalMs: 500,
     timeoutMs: 180_000,
+    trace,
   });
   if (result.outcome !== "found") throw new DiscoveryMiss(result.outcome);
   signal.throwIfAborted();
@@ -86,11 +89,13 @@ export async function runTransfer(
     signal.throwIfAborted();
     if (Date.now() >= nextRequest) {
       await receiver.searchSources(vector.id, vector.size);
+      trace?.({ event: "source_queued" });
       nextRequest = Date.now() + 30_000;
     }
     await delay(500, undefined, { signal });
   }
 
+  trace?.({ event: "source_available" });
   stage("download");
   const name = result.fixture.fileName;
   const output = join(searcher.runtime.stateDir, "incoming", name);
@@ -147,6 +152,7 @@ export async function runTransfer(
     throw new Error("Missing publisher evidence or zero-filled upload");
   await verifyOutput(output, vector);
   signal.throwIfAborted();
+  trace?.({ event: "verified" });
   return {
     fileName: name,
     fileId: vector.id,

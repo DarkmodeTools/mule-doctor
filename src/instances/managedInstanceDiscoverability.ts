@@ -1,3 +1,12 @@
+import { HttpError } from "../api/rustMuleClientShared.js";
+import {
+  classifyHits,
+  keywordId,
+  measurement,
+  remainingCooldown,
+  type SharedAction,
+  type Trace,
+} from "./discoveryTrace.js";
 import type {
   ManagedDiscoverabilityCheckResult,
   ManagedDiscoverabilityStateSample,
@@ -16,6 +25,7 @@ export interface RunControlledDiscoverabilityCheckInput {
   fixtureId?: string;
   /** Optional trusted test vector supplied by the local transfer runner. */
   vector?: { payload: Buffer; fileId: string };
+  trace?: Trace;
   signal?: AbortSignal;
   timeoutMs?: number;
   pollIntervalMs?: number;
@@ -44,7 +54,10 @@ export class ManagedInstanceDiscoverabilityService {
     const deadline = Date.now() + timeoutMs;
     const checkDeadline = () => {
       input.signal?.throwIfAborted();
-      if (Date.now() >= deadline) throw new Error("Fixture preparation timed out");
+      if (Date.now() >= deadline) {
+        input.trace?.({ event: "preparation_timeout" });
+        throw new Error("Fixture preparation timed out");
+      }
     };
     const publisherRecord = await this.diagnostics.getInstanceRecord(input.publisherInstanceId);
     const searcherRecord = await this.diagnostics.getInstanceRecord(input.searcherInstanceId);
@@ -86,14 +99,36 @@ export class ManagedInstanceDiscoverabilityService {
       publisherRecord.id,
       fixture.fileName,
     );
-    const runAction = async (name: string, start: () => Promise<void>) => {
+    const runAction = async (name: SharedAction, start: () => Promise<void>) => {
       checkDeadline();
-      await start();
+      try {
+        await start();
+      } catch (error) {
+        const previous = publisherSharedBefore.actions.find(
+          (item) => (item.action ?? item.kind) === name,
+        );
+        input.trace?.({
+          event: "action_error",
+          action: name,
+          httpStatus: error instanceof HttpError ? error.status : undefined,
+          cooldownRemainingSecs: remainingCooldown(previous?.cooldown_until_unix_secs),
+        });
+        throw error;
+      }
       // Rust-Mule returns HTTP 202 while the action is still running.
       for (;;) {
         checkDeadline();
         const { actions } = await publisherClient.getSharedActions();
         const action = actions.find((item) => (item.action ?? item.kind) === name);
+        if (action?.state !== "running")
+          input.trace?.({
+            event: "action",
+            action: name,
+            succeeded: action?.state === "succeeded" && !action.failed_total,
+            cooldownRemainingSecs: remainingCooldown(action?.cooldown_until_unix_secs),
+            queued: measurement(action?.queued_total),
+            failed: measurement(action?.failed_total),
+          });
         if (action?.state === "succeeded" && !action.failed_total) {
           if (name !== "reindex" && action.queued_total === 0)
             throw new Error("Empty publish queue: " + name);
@@ -118,6 +153,7 @@ export class ManagedInstanceDiscoverabilityService {
     ) {
       throw new Error("Indexed fixture is missing or has the wrong size or eD2k ID");
     }
+    input.trace?.({ event: "indexed" });
     await runAction("republish_sources", () =>
       this.sharing.triggerRepublishSources(publisherRecord.id),
     );
@@ -135,16 +171,20 @@ export class ManagedInstanceDiscoverabilityService {
         const ack = searches.find(
           (row) => row.keyword_label === fixture.token && row.got_publish_ack === true,
         );
-        if (ack) {
-          if (!input.vector) break;
+        let sourceAck: boolean | undefined;
+        if (ack && input.vector) {
           const { files } = await publisherClient.getSharedFiles();
-          if (
-            files.some(
-              (file) => sharedId(file) === id && file.source_publish_response_received === true,
-            )
-          )
-            break;
+          sourceAck = files.some(
+            (file) => sharedId(file) === id && file.source_publish_response_received === true,
+          );
         }
+        input.trace?.({
+          event: "publication",
+          keywordAck: !!ack,
+          keywordId: keywordId(ack?.keyword_id_hex),
+          sourceAck,
+        });
+        if (ack && (!input.vector || sourceAck)) break;
         await sleep(pollIntervalMs);
       }
     }
@@ -169,6 +209,7 @@ export class ManagedInstanceDiscoverabilityService {
       );
     }
 
+    input.trace?.({ event: "dispatch", keywordId: keywordId(dispatch.keyword_id_hex) });
     const dispatchedAt = new Date().toISOString();
     await this.searchHealthLog?.appendControlledDiscoverabilityDispatch({
       publisherInstanceId: publisherRecord.id,
@@ -208,13 +249,9 @@ export class ManagedInstanceDiscoverabilityService {
       input.signal?.throwIfAborted();
       const detail = await searcherClient.getSearchDetail(searchId);
       const state = typeof detail.search.state === "string" ? detail.search.state : "unknown";
-      const hits = detail.hits.filter(
-        (hit) =>
-          hit.origin === "network" &&
-          hit.file_id_hex?.toLowerCase() === id &&
-          hit.file_size === fixture.sizeBytes &&
-          hit.filename === fixture.fileName,
-      ).length;
+      const counts = classifyHits(detail.hits, id, fixture.sizeBytes, fixture.fileName);
+      const hits = counts.matched;
+      input.trace?.({ event: "results", terminal: isTerminalSearchState(state), ...counts });
       pushState(states, { observedAt: new Date().toISOString(), state, hits });
       const outcome =
         Date.now() >= deadline
@@ -224,7 +261,10 @@ export class ManagedInstanceDiscoverabilityService {
             : isTerminalSearchState(state)
               ? "completed_empty"
               : undefined;
-      if (outcome) return { ...result, resultCount: hits, outcome, finalState: state };
+      if (outcome) {
+        input.trace?.({ event: outcome });
+        return { ...result, resultCount: hits, outcome, finalState: state };
+      }
       await sleep(Math.min(pollIntervalMs, deadline - Date.now()));
     }
   }

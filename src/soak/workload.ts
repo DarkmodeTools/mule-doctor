@@ -12,9 +12,11 @@ export function pairs(ids: string[], cycle: number, parallel: number) {
 }
 
 // Single-part files have a plain MD4 eD2k ID. SHA-256 independently checks payload integrity.
-export async function freshVector(cycle: number): Promise<Vector> {
+export async function freshVector(
+  cycle: number,
+  size = cycle % 2 ? 65537 : 262144,
+): Promise<Vector> {
   const name = "soak-" + randomUUID() + ".bin";
-  const size = cycle % 2 ? 65537 : 262144;
   const data = createHash("shake256", { outputLength: size })
     .update("rust-mule-interop-v1/" + name)
     .digest();

@@ -28,6 +28,10 @@ The client count includes one dedicated index. The other nodes rotate publisher 
 
 Use positive whole numbers with s, m or h for time values. A batch already started may finish after the window. Discovery also has its own 180-second deadline. If restart testing is enabled, the run fails with a P2 incident when no restart occurs. Restart exercises process and session recovery between batches. Interrupted file resume needs a separate test. Native storage only.
 
+## Fixed KAD workloads
+
+The [KAD guide](kad-diagnostics.md) covers the seven loopback-only schedules, attempt coverage, timelines and status windows enabled by `--kad-case`.
+
 ## Measurements and verdict
 
 - `soak.json` is the latest atomic snapshot. Check its sample timestamp to detect a stopped writer. The terminal snapshot reports the post-shutdown state.
