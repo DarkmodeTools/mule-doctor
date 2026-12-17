@@ -145,7 +145,10 @@ export async function startLoopback(dirs: string[]) {
       }
       ports.push(await node.start(peers));
     }
-    return { ports, close };
+    // Synthetic public KadIDs only. iMule stores each of the four words
+    // little-endian. Convert a copy to display order for XOR comparisons.
+    const kadIds = endpoints.map((node) => Buffer.from(node.id).swap32().toString("hex"));
+    return { ports, close, kadIds };
   } catch (error) {
     close();
     throw error;

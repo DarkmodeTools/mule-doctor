@@ -1,3 +1,4 @@
+import { kadStatus } from "./kadEvidence.js";
 import { promisify } from "node:util";
 import { execFile } from "node:child_process";
 import { readdir } from "node:fs/promises";
@@ -42,11 +43,13 @@ export interface Sample {
   matched?: number;
   timeouts?: number;
   samDesync?: number;
+  kad?: Record<string, number>;
 }
 
 export async function sample(
   diagnostics: ManagedInstanceDiagnosticsService,
   id: string,
+  diagnostic = false,
 ): Promise<Sample> {
   const record = await diagnostics.getInstanceRecord(id);
   const pid = record.currentProcess?.pid;
@@ -59,6 +62,7 @@ export async function sample(
     const { ready, status } = await client.getReadiness();
     const counter = (name: string) => (typeof status[name] === "number" ? status[name] : undefined);
     result.ready = ready;
+    if (diagnostic) result.kad = kadStatus(status);
     result.sent = counter("sent_reqs_total");
     result.matched = counter("tracked_out_matched_total");
     result.timeouts = counter("timeouts_total");

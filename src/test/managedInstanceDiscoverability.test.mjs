@@ -1,3 +1,5 @@
+import { HttpError } from "../../dist/api/rustMuleClientShared.js";
+import { republishCooldown, failureDetails } from "../../dist/soak/kadEvidence.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ManagedInstanceDiscoverabilityService } from "../../dist/instances/managedInstanceDiscoverability.js";
@@ -19,6 +21,7 @@ function setup({
   fail = false,
   absent = false,
   staleAck = false,
+  rejectPublish = false,
 } = {}) {
   const calls = [],
     dispatches = [];
@@ -73,7 +76,19 @@ function setup({
       const file = nested
         ? { identity: { file_id_hex: id, file_name: fixture.fileName, file_size: 64 } }
         : { file_name: fixture.fileName, file_size: 64, file_hash_md4_hex: id };
-      return { files: absent || !waited ? [] : [file], actions: [], downloads: [] };
+      return {
+        files: absent || !waited ? [] : [file],
+        actions: rejectPublish
+          ? [
+              {
+                action: "republish_sources",
+                cooldown_until_unix_secs: Math.floor(Date.now() / 1000) + 250,
+                last_error: "private",
+              },
+            ]
+          : [],
+        downloads: [],
+      };
     },
     async ensureFixture(_id, params) {
       assert.equal(params.fresh, true);
@@ -83,6 +98,7 @@ function setup({
       calls.push((action = "reindex"));
     },
     async triggerRepublishSources() {
+      if (rejectPublish) throw new HttpError("POST", "private", 429);
       calls.push((action = "republish_sources"));
     },
     async triggerRepublishKeywords() {
@@ -157,7 +173,46 @@ test("rejects missing files, failed work and self-discovery before publication",
 
 test("an acknowledgement for another keyword cannot trigger a search", async () => {
   const { service, calls } = setup({ staleAck: true });
-  await assert.rejects(service.runControlledCheck({ ...options, timeoutMs: 1000 }), /timed out/);
+  const events = [];
+  await assert.rejects(
+    service.runControlledCheck({
+      ...options,
+      timeoutMs: 1000,
+      trace: (point) => events.push(point),
+    }),
+    /timed out/,
+  );
+  assert.equal(events.at(-1).event, "preparation_timeout");
+  assert.equal(
+    events.some((p) => p.event === "dispatch"),
+    false,
+  );
+  assert.ok(events.some((p) => p.event === "publication" && p.keywordAck === false));
   assert.ok(calls.includes("republish_keywords-done"));
+  assert.ok(!calls.includes("search"));
+});
+
+test("a cooldown needs a rejected republish and a live deadline and never records the URL", async () => {
+  const { service, calls } = setup({ rejectPublish: true });
+  const events = [];
+  await assert.rejects(
+    service.runControlledCheck({ ...options, trace: (p) => events.push(p) }),
+    (err) => {
+      assert.deepEqual(failureDetails(err, false, false), { kind: "http", status: 429 });
+      return err instanceof HttpError;
+    },
+  );
+  const last = events.at(-1);
+  assert.equal(last.event, "action_error");
+  assert.equal(last.action, "republish_sources");
+  assert.ok(republishCooldown(last) > 0);
+  for (const change of [
+    { action: "reindex" },
+    { httpStatus: 409 },
+    { cooldownRemainingSecs: 0 },
+    { cooldownRemainingSecs: undefined },
+  ])
+    assert.equal(republishCooldown({ ...last, ...change }), undefined);
+  assert.ok(!JSON.stringify(events).includes("private"));
   assert.ok(!calls.includes("search"));
 });

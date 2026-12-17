@@ -7,7 +7,7 @@ Completed work is intentionally not repeated here except where it clarifies scop
 
 ## QA milestone plan
 
-The [three-stage plan](triage.md) starts on the verified transfer harness in #119. Milestone 1 supplies deterministic classification, incident persistence and human review. Follow it with soak orchestration and an integrated console.
+The [three milestones](triage.md) have landed. Milestone 1 added deterministic classification, incident persistence and human review after the verified transfer harness in #119.
 
 ### Milestone 2
 
@@ -16,6 +16,10 @@ The [soak runner](soak.md) adds a duration window, controlled restarts between b
 ### Milestone 3
 
 The [dashboard](dashboard.md) adds authenticated run and incident review with optional event-driven model checks. The next qualification gate is repeat KAD discovery and source lookup. The [handoff](governance/handoff.md) records the pilot failures and retest sequence.
+
+### KAD investigation
+
+Use the [fixed workloads and timelines](kad-diagnostics.md) to distinguish republish cooldowns, missing keyword results and source lookup failures. Correlate actual sends and peer storage before changing Rust-Mule. Require repeated transfers, parallel batches and verified post-restart transfers before a private SAM pilot.
 
 ## Current Baseline
 

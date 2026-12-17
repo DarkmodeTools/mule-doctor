@@ -7,6 +7,8 @@ import type { Incident } from "../incidents/store.js";
 // from the incident ledger, even when the provider returns a valid structured response.
 const checks = {
   payload: "Compare archived and received bytes and independently recompute both hashes.",
+  cooldown:
+    "Compare the republish interval with the server cooldown before attributing the failure to KAD.",
   publication: "Check the exact keyword acknowledgement and source publication on the publisher.",
   routing: "Compare the index and receiver peer counts, lookup counters and network hits.",
   source: "Check whether the matching file ID returned a usable source on the receiver.",
@@ -15,7 +17,7 @@ const checks = {
   transport: "Compare SAM framing and timeout deltas with the last successful transfer.",
   progress: "Compare publisher requests and receiver byte progress for the affected cycle.",
   setup: "Check the executable, private work directory, API ports and bridge configuration.",
-  window: "Allow time for another batch and confirm the requested restart count.",
+  window: "Allow time for every requested batch and restart.",
 };
 type Check = keyof typeof checks;
 const permitted: Record<Code, Check[]> = {
@@ -27,6 +29,8 @@ const permitted: Record<Code, Check[]> = {
   transfer: ["progress", "transport", "source"],
   discovery: ["publication", "routing", "source", "transport"],
   stalled: ["progress", "source", "transport"],
+  publication_cooldown: ["cooldown", "publication"],
+  schedule_incomplete: ["window"],
   restart_missing: ["window", "restart"],
   peer_loss: ["routing", "transport"],
   memory_growth: ["resources", "restart"],

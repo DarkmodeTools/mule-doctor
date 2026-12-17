@@ -3,7 +3,7 @@ import { connect } from "node:net";
 import { once } from "node:events";
 import { startLoopback } from "../../dist/harness/loopback.js";
 import assert from "node:assert/strict";
-import { mkdtemp, mkdir, writeFile, rm, symlink, readdir } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, writeFile, rm, symlink, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { vectors, generate, verifyOutput } from "../../dist/harness/vectors.js";
@@ -61,7 +61,7 @@ test("templates explicitly support queue limits, SX1 and staged legacy storage",
   );
 });
 
-async function trial(t, mode) {
+async function trial(t, mode, trace) {
   const dir = await temp(t);
   const sharedDir = join(dir, "shared");
   const incoming = join(dir, "incoming");
@@ -169,11 +169,40 @@ async function trial(t, mode) {
       return fake;
     },
   };
-  return runTransfer(diagnostics, v, AbortSignal.timeout(8000), () => {});
+  return runTransfer(
+    diagnostics,
+    v,
+    AbortSignal.timeout(8000),
+    () => {},
+    undefined,
+    undefined,
+    trace,
+  );
 }
 
 test("a fast transfer can complete between polls but still needs independent proof", async (t) => {
-  const result = await trial(t, "ok");
+  const events = [];
+  const result = await trial(t, "ok", (point) => events.push(point));
+  assert.deepEqual(
+    events.map((p) => p.event),
+    [
+      "action",
+      "indexed",
+      "action",
+      "action",
+      "publication",
+      "dispatch",
+      "results",
+      "found",
+      "source_queued",
+      "source_available",
+      "verified",
+    ],
+  );
+  assert.equal(events[4].sourceAck, true);
+  assert.equal(events[4].keywordAck, true);
+  assert.equal(events[6].matched, 1);
+  assert.ok(!JSON.stringify(events).includes(result.fileName));
   assert.equal(result.size, 65537);
   assert.equal(result.peakPolledBytes, 0);
   assert.equal(result.matchingHits, 1);
@@ -189,6 +218,13 @@ test(
     const dirs = await Promise.all([temp(t), temp(t), temp(t)]);
     const bridge = await startLoopback(dirs);
     t.after(() => bridge.close());
+    for (const [i, dir] of dirs.entries()) {
+      const prefs = await readFile(join(dir, "preferencesKad.dat"));
+      const words = [2, 6, 10, 14].map((offset) =>
+        prefs.readUInt32LE(offset).toString(16).padStart(8, "0"),
+      );
+      assert.equal(bridge.kadIds[i], words.join(""));
+    }
     async function open(port) {
       const socket = connect(port, "127.0.0.1");
       const input = socket[Symbol.asyncIterator]();
