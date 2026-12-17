@@ -5,6 +5,10 @@ Source of truth: `docs/architecture/mule-doctor.md`.
 This document tracks the remaining implementation backlog from the current `main` baseline.
 Completed work is intentionally not repeated here except where it clarifies scope boundaries for follow-on tasks.
 
+## QA milestone plan
+
+The [three-stage plan](triage.md) starts on the verified transfer harness in #119. Milestone 1 supplies deterministic classification, incident persistence and human review. Follow it with soak orchestration and an integrated console.
+
 ## Current Baseline
 
 The following major slices are already landed on `main`:

@@ -1,3 +1,4 @@
+import { IntegrityError } from "../incidents/policy.js";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { ManagedInstanceDiscoverabilityService } from "../instances/managedInstanceDiscoverability.js";
@@ -132,6 +133,8 @@ export async function runTransfer(
   }
   stage("verification");
   const sent = await upload();
+  if (typeof sent?.zero_fill_requests_total === "number" && sent.zero_fill_requests_total > 0)
+    throw new IntegrityError("Publisher reported a zero-filled upload");
   if (
     !sent ||
     sent.last_payload_source !== "shared_file" ||

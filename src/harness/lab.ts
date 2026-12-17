@@ -12,9 +12,14 @@ export interface LabOptions {
   sam?: { host: string; port: number; seeds: string };
 }
 
-export async function openLab(options: LabOptions, signal?: AbortSignal) {
+export async function openLab(
+  options: LabOptions,
+  signal?: AbortSignal,
+  created?: (root: string) => void,
+) {
   const root = resolve(options.root);
   await mkdir(root, { mode: 0o700 });
+  created?.(root);
   const manager = new InstanceManager({
     dataDir: root,
     instanceRootDir: join(root, "nodes"),
@@ -60,7 +65,10 @@ export async function openLab(options: LabOptions, signal?: AbortSignal) {
       if (bridge) {
         // Space background routing refreshes in this tiny lab. A refresh can
         // otherwise take the query budget every time a keyword job runs.
-        await appendFile(record.runtime.configPath, "\n[kad]\nservice_req_min_interval_secs = 300\n");
+        await appendFile(
+          record.runtime.configPath,
+          "\n[kad]\nservice_req_min_interval_secs = 300\n",
+        );
       }
       await manager.startInstance(record.id);
     }

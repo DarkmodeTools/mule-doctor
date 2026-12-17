@@ -6,6 +6,7 @@
   "scripts": {
     "build": "tsc && node scripts/copy-operator-console-assets.mjs",
     "start": "node dist/index.js",
+    "incidents": "node dist/incidents/cli.js",
     "harness": "node dist/harness/cli.js",
     "dev": "tsc --watch",
     "typecheck": "tsc --noEmit",

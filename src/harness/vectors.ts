@@ -1,3 +1,4 @@
+import { IntegrityError } from "../incidents/policy.js";
 import { createHash } from "node:crypto";
 import { open, lstat } from "node:fs/promises";
 import { constants } from "node:fs";
@@ -68,16 +69,18 @@ export async function outputExists(path: string) {
 
 export async function verifyOutput(path: string, vector: Vector) {
   const meta = await lstat(path);
-  if (!meta.isFile() || meta.size !== vector.size) throw new Error("Invalid output type or size");
+  if (!meta.isFile() || meta.size !== vector.size)
+    throw new IntegrityError("Invalid output type or size", undefined, meta.size);
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
   try {
     const opened = await file.stat();
     if (!opened.isFile() || meta.ino !== opened.ino || meta.dev !== opened.dev)
-      throw new Error("Output replaced");
+      throw new IntegrityError("Output replaced");
     const hash = createHash("sha256");
     for await (const block of file.createReadStream({ autoClose: false, end: vector.size }))
       hash.update(block);
-    if (hash.digest("hex") !== vector.sha256) throw new Error("SHA-256 mismatch");
+    const actual = hash.digest("hex");
+    if (actual !== vector.sha256) throw new IntegrityError("SHA-256 mismatch", actual, meta.size);
   } finally {
     await file.close();
   }
