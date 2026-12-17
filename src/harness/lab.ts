@@ -9,6 +9,7 @@ export interface LabOptions {
   root: string;
   binary: string;
   apiPort: number;
+  clients?: number;
   sam?: { host: string; port: number; seeds: string };
 }
 
@@ -17,6 +18,8 @@ export async function openLab(
   signal?: AbortSignal,
   created?: (root: string) => void,
 ) {
+  const count = options.clients ?? 3;
+  if (!Number.isInteger(count) || count < 3 || count > 8) throw Error("Invalid client count");
   const root = resolve(options.root);
   await mkdir(root, { mode: 0o700 });
   created?.(root);
@@ -25,13 +28,14 @@ export async function openLab(
     instanceRootDir: join(root, "nodes"),
     rustMuleBinaryPath: resolve(options.binary),
     apiPortStart: options.apiPort,
-    apiPortEnd: options.apiPort + 2,
+    apiPortEnd: options.apiPort + count - 1,
   });
   await manager.initialize();
   const records = await manager.createPlannedInstances([
     { id: "publisher" },
     { id: "searcher" },
     { id: "index" },
+    ...Array.from({ length: count - 3 }, (_, i) => ({ id: "peer" + (i + 1) })),
   ]);
   const bridge = options.sam
     ? undefined
@@ -74,6 +78,7 @@ export async function openLab(
     }
     return {
       records,
+      restart: (id: string) => manager.restartInstance(id),
       diagnostics: new ManagedInstanceDiagnosticsService(manager, { httpTimeoutMs: 5000 }, signal),
       close,
     };

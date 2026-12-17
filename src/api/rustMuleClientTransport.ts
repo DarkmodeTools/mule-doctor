@@ -49,8 +49,8 @@ export class RustMuleClientTransport {
         if (!token) {
           throw new Error("Auth token file is empty");
         }
+        if (this.authToken !== token) log("info", "rustMuleClient", "Auth token loaded");
         this.authToken = token;
-        log("info", "rustMuleClient", "Auth token loaded");
       } catch (err) {
         throw new Error(`Failed to load auth token from ${this.tokenPath}: ${String(err)}`, {
           cause: err,
@@ -64,8 +64,8 @@ export class RustMuleClientTransport {
         if (!token) {
           throw new Error("Debug token file is empty");
         }
+        if (this.debugToken !== token) log("info", "rustMuleClient", "Debug token loaded");
         this.debugToken = token;
-        log("info", "rustMuleClient", "Debug token loaded");
       } catch (err) {
         throw new Error(`Failed to load debug token from ${this.debugTokenPath}: ${String(err)}`, {
           cause: err,

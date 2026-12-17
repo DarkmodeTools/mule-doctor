@@ -7,6 +7,12 @@ import type { ManagedInstanceDiagnosticsService } from "../instances/managedInst
 import type { RustMuleClient } from "../api/rustMuleClient.js";
 import { generate, outputExists, verifyOutput, type Vector } from "./vectors.js";
 
+export class DiscoveryMiss extends Error {
+  constructor(readonly outcome: "timed_out" | "completed_empty") {
+    super("No matching network result: " + outcome);
+  }
+}
+
 export type Stage =
   | "setup"
   | "readiness"
@@ -16,7 +22,7 @@ export type Stage =
   | "verification"
   | "shutdown";
 
-async function ready(
+export async function ready(
   client: RustMuleClient,
   signal: AbortSignal,
   assertRunning: () => Promise<void>,
@@ -26,18 +32,9 @@ async function ready(
     await assertRunning();
     try {
       await client.loadToken();
-      break;
-    } catch {
-      await delay(500, undefined, { signal });
-    }
-  }
-  while (true) {
-    signal.throwIfAborted();
-    await assertRunning();
-    try {
       if ((await client.getReadiness()).ready) return;
     } catch {
-      // Token files can predate API binding and KAD bootstrap.
+      // The token may rotate during a controlled restart.
     }
     await delay(1000, undefined, { signal });
   }
@@ -48,9 +45,11 @@ export async function runTransfer(
   vector: Vector,
   signal: AbortSignal,
   stage: (name: Stage) => void,
+  pair = { publisher: "publisher", searcher: "searcher" },
+  progress?: (bytes: number) => void,
 ) {
-  const publisher = await diagnostics.getInstanceRecord("publisher");
-  const searcher = await diagnostics.getInstanceRecord("searcher");
+  const publisher = await diagnostics.getInstanceRecord(pair.publisher);
+  const searcher = await diagnostics.getInstanceRecord(pair.searcher);
   const index = diagnostics.getClientForInstance(await diagnostics.getInstanceRecord("index"));
   const sender = diagnostics.getClientForInstance(publisher);
   const receiver = diagnostics.getClientForInstance(searcher);
@@ -60,8 +59,8 @@ export async function runTransfer(
     if (record.status !== "running") throw new Error(id + " exited before readiness");
   };
   await Promise.all([
-    ready(sender, signal, check("publisher")),
-    ready(receiver, signal, check("searcher")),
+    ready(sender, signal, check(publisher.id)),
+    ready(receiver, signal, check(searcher.id)),
     ready(index, signal, check("index")),
   ]);
   signal.throwIfAborted();
@@ -79,7 +78,7 @@ export async function runTransfer(
     pollIntervalMs: 500,
     timeoutMs: 180_000,
   });
-  if (result.outcome !== "found") throw new Error("No matching network result: " + result.outcome);
+  if (result.outcome !== "found") throw new DiscoveryMiss(result.outcome);
   signal.throwIfAborted();
   stage("sources");
   let nextRequest = 0;
@@ -127,7 +126,10 @@ export async function runTransfer(
         throw new Error("Download slot changed");
       if (["failed", "cancelled", "error", "paused"].includes(String(row.state)))
         throw new Error("Download stopped");
-      if (typeof row.downloaded_bytes === "number") peak = Math.max(peak, row.downloaded_bytes);
+      if (typeof row.downloaded_bytes === "number" && row.downloaded_bytes > peak) {
+        peak = row.downloaded_bytes;
+        progress?.(peak);
+      }
     }
     await delay(500, undefined, { signal });
   }
@@ -146,6 +148,7 @@ export async function runTransfer(
   await verifyOutput(output, vector);
   signal.throwIfAborted();
   return {
+    fileName: name,
     fileId: vector.id,
     size: vector.size,
     sha256: vector.sha256,
