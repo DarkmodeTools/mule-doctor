@@ -918,3 +918,7 @@ Some tools are operationally tolerant by design:
 - `getLookupStats`
 
 Those tools may return fallback data instead of failing hard when rust-mule endpoints are temporarily unavailable. That keeps the observer/LLM loop running, but it also means callers should treat empty or unknown values as meaningful degraded-state signals rather than assuming the node is healthy.
+
+## Incident investigations
+
+[Soak investigations](dashboard.md) have no tool registry. Their dedicated request schema restricts the model to the observed code, severity, available citations and permitted diagnostic checks. The local validator rejects extra keys, unknown citations, changed facts and repeated choices. General observer and Analyze summaries retain their existing free-text format and have no authority over incident or run state.

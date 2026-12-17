@@ -1,3 +1,4 @@
+import { soakRoute } from "./soakRoutes.js";
 /**
  * server.ts
  * Read-only operator console for inspecting runtime health, logs, and proposals.
@@ -64,6 +65,8 @@ import type {
 import type { LlmInvocationGate } from "../llm/invocationGate.js";
 
 export class OperatorConsoleServer {
+  private readonly dashboard: OperatorConsoleConfig["dashboard"];
+  private readonly dashboardOnly: boolean;
   private readonly authToken: string | undefined;
   private readonly host: string;
   private readonly port: number;
@@ -106,6 +109,9 @@ export class OperatorConsoleServer {
 
   constructor(config: OperatorConsoleConfig) {
     this.authToken = config.authToken?.trim() || undefined;
+    this.dashboard = config.dashboard;
+    this.dashboardOnly = !!config.dashboardOnly;
+    if ((this.dashboard || this.dashboardOnly) && !this.authToken) throw Error("Dashboard requires authentication");
     this.host = sanitizeHost(config.host);
     this.port = clampInt(config.port, DEFAULT_UI_PORT, 0, 65_535);
     this.rustMuleLogPath = config.rustMuleLogPath;
@@ -163,6 +169,7 @@ export class OperatorConsoleServer {
       });
     });
 
+    this.dashboard?.start();
     const address = this.server.address();
     if (address && typeof address !== "string") {
       this.boundPort = address.port;
@@ -173,6 +180,7 @@ export class OperatorConsoleServer {
 
   async stop(): Promise<void> {
     if (!this.server) return;
+    this.dashboard?.stop();
     const server = this.server;
     this.server = undefined;
 
@@ -226,7 +234,7 @@ export class OperatorConsoleServer {
         await sendStaticHtml(res, "login.html");
         return;
       }
-      await sendStaticHtml(res, "index.html");
+      await sendStaticHtml(res, this.dashboardOnly ? "soak.html" : "index.html");
       return;
     }
 
@@ -245,6 +253,15 @@ export class OperatorConsoleServer {
       return;
     }
 
+    if (path === "/api/soak") {
+      await soakRoute(this.dashboard, req, res);
+      return;
+    }
+    if (path === "/soak" && this.dashboard && req.method === "GET") {
+      await sendStaticHtml(res, "soak.html");
+      return;
+    }
+    if (this.dashboardOnly) throw new RequestError(404, "Unknown dashboard endpoint");
     if (path === "/api/stream/app") {
       if (req.method !== "GET") {
         sendJson(res, 405, { ok: false, error: "method not allowed" });

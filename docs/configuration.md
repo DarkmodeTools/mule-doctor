@@ -448,3 +448,7 @@ The [standalone transfer harness](transfer-harness.md) uses fresh native profile
 | `general.downloadStorage` | `general.download_storage` | `native` or `imule`. Stage a disposable stopped slot in the instance's state/imule directory before starting in iMule mode |
 
 Omit these fields to retain upstream defaults.
+
+## Standalone or integrated soak view
+
+The [dashboard guide](dashboard.md) covers the existing UI token and port, the full agent's optional `MULE_DOCTOR_SOAK_DIR`, opt-in `MULE_DOCTOR_TRIAGE_MODEL` (off, manual or auto), and independent `MULE_DOCTOR_TRIAGE_WEBHOOK`. The standalone command binds to loopback and accepts a single trusted run directory.

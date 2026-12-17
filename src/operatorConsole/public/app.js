@@ -296,3 +296,5 @@ refreshAll().finally(() => {
   connectStream(`/api/stream/app?lines=${LOG_LINE_LIMIT}`, "app-logs", "app-stream-status");
   connectStream(`/api/stream/rust-mule?lines=${LOG_LINE_LIMIT}`, "rust-logs", "rust-stream-status");
 });
+
+fetch("/api/soak").then(response => { if (response.status !== 404 && response.status !== 401) document.getElementById("soak-link").hidden = false; }).catch(() => {});
