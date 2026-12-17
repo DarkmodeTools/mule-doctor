@@ -9,6 +9,10 @@ Completed work is intentionally not repeated here except where it clarifies scop
 
 The [three-stage plan](triage.md) starts on the verified transfer harness in #119. Milestone 1 supplies deterministic classification, incident persistence and human review. Follow it with soak orchestration and an integrated console.
 
+### Milestone 2
+
+The [soak runner](soak.md) adds a duration window, controlled restarts between batches, optional parallel pairs, per-process telemetry and incident thresholds. The next stage consumes its snapshot and journals.
+
 ## Current Baseline
 
 The following major slices are already landed on `main`:

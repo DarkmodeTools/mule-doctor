@@ -1036,3 +1036,7 @@ The sandbox node will run separately from the primary node to avoid disrupting t
 ## Harness incident ownership
 
 The standalone harness owns its private run directory. The policy in `src/incidents/policy.ts` assigns severity from typed errors or measurement rules. The store serializes detections and operator transitions across local processes. The [triage workflow](../triage.md) preserves run verdicts independently of review decisions.
+
+## Soak runtime
+
+The runner supervises one disposable lab across batches. Workload planning rotates disjoint pairs around a fixed index. The sampler observes managed process records, OS counters and public HTTP snapshots. KAD peer-list errors remain unknown so an unavailable counter is not mistaken for a confirmed empty list. Rule outcomes flow into the same run-scoped incident store. The [runbook](../soak.md) describes deadlines, cleanup and evidence files.

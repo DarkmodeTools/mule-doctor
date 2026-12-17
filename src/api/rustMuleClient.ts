@@ -238,11 +238,12 @@ export class RustMuleClient {
     };
   }
 
-  async getPeers(): Promise<Peer[]> {
+  async getPeers(strict = false): Promise<Peer[]> {
     try {
       const payload = await this.transport.get<{ peers?: Array<Record<string, unknown>> }>(
         "/kad/peers",
       );
+      if (strict && !Array.isArray(payload.peers)) throw Error("Invalid peer list");
       const peers = Array.isArray(payload.peers) ? payload.peers : [];
       return peers.map((p) => ({
         ...p,
@@ -260,7 +261,7 @@ export class RustMuleClient {
               : "unknown",
       }));
     } catch (err) {
-      if (!isRecoverableReadError(err)) {
+      if (strict || !isRecoverableReadError(err)) {
         throw err;
       }
       log("warn", "rustMuleClient", `Peer list unavailable, using fallback: ${String(err)}`);

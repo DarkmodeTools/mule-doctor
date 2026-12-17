@@ -334,3 +334,7 @@ docker run --rm --user root --entrypoint bash mule-doctor-mule-doctor -lc \
 - [configuration.md](./configuration.md)
 - [api.md](./api.md)
 - [architecture/mule-doctor.md](./architecture/mule-doctor.md)
+
+## Soak operations
+
+Start with the [loopback pilot](soak.md). Check the latest sample time, the per-client process IDs and verified transfer count. Before increasing workload, review [incidents](triage.md), compare KAD counters per process and check remaining disk space. Stop with Ctrl+C and verify process cleanup in the instance catalog.

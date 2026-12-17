@@ -10,6 +10,7 @@ export const policy = {
   transfer: "P2",
   discovery: "P2",
   stalled: "P2",
+  restart_missing: "P2",
   peer_loss: "P2",
   memory_growth: "P3",
 } as const;
@@ -19,6 +20,7 @@ export type Evidence = {
   stage: Stage | "sampling";
   cycle: number;
   elapsedMs: number;
+  searchOutcome?: "timed_out" | "completed_empty";
   expectedBytes?: number;
   observedBytes?: number;
   consecutive?: number;
@@ -73,6 +75,8 @@ export function evidenceOf(input: Evidence): Evidence {
   )
     throw Error("Invalid incident stage");
   const result: Evidence = { stage, cycle, elapsedMs };
+  if (input.searchOutcome === "timed_out" || input.searchOutcome === "completed_empty")
+    result.searchOutcome = input.searchOutcome;
   for (const key of [
     "cycle",
     "elapsedMs",

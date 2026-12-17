@@ -44,7 +44,12 @@ export const vectors = {
   },
 } as const;
 export type Case = keyof typeof vectors;
-export type Vector = (typeof vectors)[Case];
+export interface Vector {
+  name: string;
+  size: number;
+  id: string;
+  sha256: string;
+}
 
 export function generate(vector: Vector): Buffer {
   const data = vector.name.endsWith("-repeat.bin")

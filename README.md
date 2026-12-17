@@ -144,3 +144,11 @@ Operator console (optional):
 - Analyzer records per-call LLM usage logs (`LLM_<timestamp>.log`), aggregates daily/monthly usage in state, and emits one Mattermost usage report per UTC day when usage exists.
 - Periodic Mattermost reports now include compact discoverability and search-health summary attachments when recent history exists, and add managed surface diagnostics when the active target is a managed instance.
 - Current slash/mention command handling is implemented in code, but this repo does not yet expose an inbound HTTP command endpoint.
+
+## Run a soak test
+
+Use the [soak runner](docs/soak.md) for repeated verified transfers, resource measurements and incident tracking across three to eight long-lived processes. Start with loopback and a fresh private directory.
+
+```sh
+npm run soak -- --binary ../rust-mule/target/release/rust-mule --work ./trial-soak-01 --duration 30m --interval 2m
+```
