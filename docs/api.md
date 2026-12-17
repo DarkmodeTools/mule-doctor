@@ -881,13 +881,13 @@ Response:
     "searcherInstanceId": "lab-b",
     "fixture": {
       "fixtureId": "probe",
-      "token": "mule-doctor-lab-a-probe",
-      "fileName": "mule-doctor-lab-a-probe.txt",
-      "relativePath": "mule-doctor-lab-a-probe.txt",
-      "absolutePath": "/data/instances/lab-a/shared/mule-doctor-lab-a-probe.txt",
+      "token": "md5003c01740f959a248f57be9",
+      "fileName": "md5003c01740f959a248f57be9.txt",
+      "relativePath": "md5003c01740f959a248f57be9.txt",
+      "absolutePath": "/data/instances/lab-a/shared/md5003c01740f959a248f57be9.txt",
       "sizeBytes": 64
     },
-    "query": "mule-doctor-lab-a-probe",
+    "query": "md5003c01740f959a248f57be9",
     "dispatchedAt": "2026-03-13T12:00:00.000Z",
     "searchId": "feedfacefeedfacefeedfacefeedface",
     "readinessAtDispatch": {
@@ -920,6 +920,10 @@ Response:
   }
 }
 ```
+
+Controlled checks require distinct nodes and generate a fresh alphanumeric keyword for every run. The fixture ID is a label. The service waits for reindexing, publication actions and acknowledgement of the specific keyword. A missing or inconsistent indexed file, failed action or expired preparation deadline stops the check. Use a third node to store the publication in a private lab.
+
+Only network hits with the expected filename, eD2k ID and size count toward `resultCount` or `states[].hits`. A completed search with unrelated hits returns `completed_empty`. The operator endpoint stops at discovery. The [standalone runner](transfer-harness.md) goes on to verify transferred bytes.
 
 Notes:
 
@@ -1403,7 +1407,8 @@ Common rust-mule endpoints used by mule-doctor include:
 - `GET /api/v1/shared`
 - `GET /api/v1/shared/actions`
 - `GET /api/v1/downloads`
-- `GET /api/v1/events`
+- `GET /api/v1/uploads` and `POST /api/v1/downloads` for transfer trials
+- `POST /api/v1/kad/search_sources` and `GET /api/v1/kad/sources/{file_id_hex}`
 - `GET /api/v1/debug/routing/buckets`
 - `POST /api/v1/debug/bootstrap/restart`
 - `POST /api/v1/debug/trace_lookup`

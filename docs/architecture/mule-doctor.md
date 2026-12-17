@@ -866,7 +866,7 @@ Accuracy is more important than verbosity.
 /opt/rust-mule     source + compiled binary
 /app               mule-doctor code
 /data              runtime volume
-/data/token
+/data/api.token
 /data/logs
 /data/mule-doctor
 /data/instances    managed rust-mule test instances
@@ -889,7 +889,7 @@ The current container runtime uses a multi-stage Docker build:
 The runtime image defaults to:
 
 - `RUST_MULE_API_URL=http://127.0.0.1:17835`
-- `RUST_MULE_TOKEN_PATH=/data/token`
+- `RUST_MULE_TOKEN_PATH=/data/api.token`
 - `RUST_MULE_LOG_PATH=/data/logs/rust-mule.log`
 - `RUST_MULE_SOURCE_PATH=/opt/rust-mule`
 - `MULE_DOCTOR_DATA_DIR=/data/mule-doctor`

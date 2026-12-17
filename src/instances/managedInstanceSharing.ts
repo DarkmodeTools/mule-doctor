@@ -1,8 +1,7 @@
+import { randomBytes } from "node:crypto";
 import { mkdir, stat, writeFile } from "fs/promises";
 import { basename, join } from "path";
-import type {
-  RustMuleClient,
-} from "../api/rustMuleClient.js";
+import type { RustMuleClient } from "../api/rustMuleClient.js";
 import type {
   ManagedInstanceRecord,
   ManagedInstanceSharedOverview,
@@ -12,6 +11,8 @@ import { ManagedInstanceDiagnosticsService } from "./managedInstanceDiagnostics.
 
 export interface EnsureManagedSharedFixtureInput {
   fixtureId?: string;
+  fresh?: boolean;
+  payload?: Buffer;
 }
 
 export class ManagedInstanceSharingService {
@@ -35,13 +36,16 @@ export class ManagedInstanceSharingService {
     await mkdir(sharedDir, { recursive: true });
 
     const fixtureId = normalizeFixtureId(input.fixtureId);
-    const token = `mule-doctor-${record.id}-${fixtureId}`;
-    const fileName = `${token}.txt`;
+    // iMule searches only the first word. Punctuation splits a query.
+    const token = input.fresh
+      ? "md" + randomBytes(12).toString("hex")
+      : `mule-doctor-${record.id}-${fixtureId}`;
+    const fileName = token + (input.payload ? ".bin" : ".txt");
     const absolutePath = join(sharedDir, fileName);
     const relativePath = basename(absolutePath);
-    const content = buildFixtureContent(record, fixtureId, token);
+    const content = input.payload ?? buildFixtureContent(record, fixtureId, token);
 
-    await writeFile(absolutePath, content, "utf8");
+    await writeFile(absolutePath, content, { flag: input.fresh ? "wx" : "w" });
     const fileStat = await stat(absolutePath);
 
     return {

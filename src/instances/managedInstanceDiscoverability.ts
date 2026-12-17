@@ -14,6 +14,9 @@ export interface RunControlledDiscoverabilityCheckInput {
   publisherInstanceId: string;
   searcherInstanceId: string;
   fixtureId?: string;
+  /** Optional trusted test vector supplied by the local transfer runner. */
+  vector?: { payload: Buffer; fileId: string };
+  signal?: AbortSignal;
   timeoutMs?: number;
   pollIntervalMs?: number;
 }
@@ -37,14 +40,17 @@ export class ManagedInstanceDiscoverabilityService {
     input: RunControlledDiscoverabilityCheckInput,
   ): Promise<ManagedDiscoverabilityCheckResult> {
     const timeoutMs = clampInt(input.timeoutMs, DEFAULT_TIMEOUT_MS, 1_000, 15 * 60_000);
-    const pollIntervalMs = clampInt(
-      input.pollIntervalMs,
-      DEFAULT_POLL_INTERVAL_MS,
-      100,
-      30_000,
-    );
+    const pollIntervalMs = clampInt(input.pollIntervalMs, DEFAULT_POLL_INTERVAL_MS, 100, 30_000);
+    const deadline = Date.now() + timeoutMs;
+    const checkDeadline = () => {
+      input.signal?.throwIfAborted();
+      if (Date.now() >= deadline) throw new Error("Fixture preparation timed out");
+    };
     const publisherRecord = await this.diagnostics.getInstanceRecord(input.publisherInstanceId);
     const searcherRecord = await this.diagnostics.getInstanceRecord(input.searcherInstanceId);
+    if (publisherRecord.id === searcherRecord.id) {
+      throw new Error("Publisher and searcher must be distinct instances");
+    }
     const publisherClient = this.diagnostics.getClientForInstance(publisherRecord);
     const searcherClient = this.diagnostics.getClientForInstance(searcherRecord);
     await Promise.all([publisherClient.loadToken(), searcherClient.loadToken()]);
@@ -69,27 +75,98 @@ export class ManagedInstanceDiscoverabilityService {
       searcherClient.getPeers(),
     ]);
 
+    checkDeadline();
     const fixture = await this.sharing.ensureFixture(publisherRecord.id, {
       fixtureId: input.fixtureId,
+      fresh: true,
+      payload: input.vector?.payload,
     });
     const publisherSharedBefore = await captureFixtureSnapshot(
       this.sharing,
       publisherRecord.id,
       fixture.fileName,
     );
-    await this.sharing.triggerReindex(publisherRecord.id);
-    await this.sharing.triggerRepublishSources(publisherRecord.id);
-    await this.sharing.triggerRepublishKeywords(publisherRecord.id);
+    const runAction = async (name: string, start: () => Promise<void>) => {
+      checkDeadline();
+      await start();
+      // Rust-Mule returns HTTP 202 while the action is still running.
+      for (;;) {
+        checkDeadline();
+        const { actions } = await publisherClient.getSharedActions();
+        const action = actions.find((item) => (item.action ?? item.kind) === name);
+        if (action?.state === "succeeded" && !action.failed_total) {
+          if (name !== "reindex" && action.queued_total === 0)
+            throw new Error("Empty publish queue: " + name);
+          return;
+        }
+        if (action?.state !== "running")
+          throw new Error("Shared action failed or unavailable: " + name);
+        await sleep(pollIntervalMs);
+      }
+    };
+    await runAction("reindex", () => this.sharing.triggerReindex(publisherRecord.id));
+    const indexed = await captureFixtureSnapshot(
+      this.sharing,
+      publisherRecord.id,
+      fixture.fileName,
+    );
+    const id = sharedId(indexed.file);
+    if (
+      !id ||
+      sharedSize(indexed.file) !== fixture.sizeBytes ||
+      (input.vector && id !== input.vector.fileId)
+    ) {
+      throw new Error("Indexed fixture is missing or has the wrong size or eD2k ID");
+    }
+    await runAction("republish_sources", () =>
+      this.sharing.triggerRepublishSources(publisherRecord.id),
+    );
+    // Separate source and keyword jobs so that back-to-back requests
+    // do not compete for the same per-peer query budget.
+    await sleep(Math.min(pollIntervalMs, 500));
+    await runAction("republish_keywords", () =>
+      this.sharing.triggerRepublishKeywords(publisherRecord.id),
+    );
+    {
+      // Let a third node index the keyword before the searcher queries it.
+      for (;;) {
+        checkDeadline();
+        const { searches } = await publisherClient.getSearches();
+        const ack = searches.find(
+          (row) => row.keyword_label === fixture.token && row.got_publish_ack === true,
+        );
+        if (ack) {
+          if (!input.vector) break;
+          const { files } = await publisherClient.getSharedFiles();
+          if (
+            files.some(
+              (file) => sharedId(file) === id && file.source_publish_response_received === true,
+            )
+          )
+            break;
+        }
+        await sleep(pollIntervalMs);
+      }
+    }
     const publisherSharedAfter = await captureFixtureSnapshot(
       this.sharing,
       publisherRecord.id,
       fixture.fileName,
     );
 
+    if (
+      sharedId(publisherSharedAfter.file) !== id ||
+      sharedSize(publisherSharedAfter.file) !== fixture.sizeBytes
+    ) {
+      throw new Error("Published fixture changed during discovery");
+    }
+    checkDeadline();
     const dispatch = await searcherClient.startKeywordSearch({ query: fixture.token });
     const searchId = dispatch.search_id_hex ?? dispatch.keyword_id_hex;
     if (!searchId) {
-      throw new Error(`search dispatch did not return a search identifier: ${JSON.stringify(dispatch)}`);
+      throw new Error(
+        `search dispatch did not return a search identifier: ${JSON.stringify(dispatch)}`,
+      );
     }
 
     const dispatchedAt = new Date().toISOString();
@@ -105,105 +182,62 @@ export class ManagedInstanceDiscoverabilityService {
       searcherPeerCount: searcherPeers.length,
       dispatchedAt,
     });
-    const deadline = Date.now() + timeoutMs;
     const states: ManagedDiscoverabilityStateSample[] = [];
 
+    const result = {
+      publisherInstanceId: publisherRecord.id,
+      searcherInstanceId: searcherRecord.id,
+      fixture,
+      query: fixture.token,
+      dispatchedAt,
+      searchId,
+      readinessAtDispatch: {
+        publisherStatusReady: publisherReadiness.statusReady,
+        publisherSearchesReady: publisherReadiness.searchesReady,
+        publisherReady: publisherReadiness.ready,
+        searcherStatusReady: searcherReadiness.statusReady,
+        searcherSearchesReady: searcherReadiness.searchesReady,
+        searcherReady: searcherReadiness.ready,
+      },
+      peerCountAtDispatch: { publisher: publisherPeers.length, searcher: searcherPeers.length },
+      publisherSharedBefore,
+      publisherSharedAfter,
+      states,
+    };
     while (true) {
+      input.signal?.throwIfAborted();
       const detail = await searcherClient.getSearchDetail(searchId);
       const state = typeof detail.search.state === "string" ? detail.search.state : "unknown";
-      const hits = detail.hits.length;
-      pushState(states, {
-        observedAt: new Date().toISOString(),
-        state,
-        hits,
-      });
-      if (hits > 0) {
-        return {
-          publisherInstanceId: publisherRecord.id,
-          searcherInstanceId: searcherRecord.id,
-          fixture,
-          query: fixture.token,
-          dispatchedAt,
-          searchId,
-          readinessAtDispatch: {
-            publisherStatusReady: publisherReadiness.statusReady,
-            publisherSearchesReady: publisherReadiness.searchesReady,
-            publisherReady: publisherReadiness.ready,
-            searcherStatusReady: searcherReadiness.statusReady,
-            searcherSearchesReady: searcherReadiness.searchesReady,
-            searcherReady: searcherReadiness.ready,
-          },
-          peerCountAtDispatch: {
-            publisher: publisherPeers.length,
-            searcher: searcherPeers.length,
-          },
-          publisherSharedBefore,
-          publisherSharedAfter,
-          states,
-          resultCount: hits,
-          outcome: "found",
-          finalState: state,
-        };
-      }
-      if (isTerminalSearchState(state)) {
-        return {
-          publisherInstanceId: publisherRecord.id,
-          searcherInstanceId: searcherRecord.id,
-          fixture,
-          query: fixture.token,
-          dispatchedAt,
-          searchId,
-          readinessAtDispatch: {
-            publisherStatusReady: publisherReadiness.statusReady,
-            publisherSearchesReady: publisherReadiness.searchesReady,
-            publisherReady: publisherReadiness.ready,
-            searcherStatusReady: searcherReadiness.statusReady,
-            searcherSearchesReady: searcherReadiness.searchesReady,
-            searcherReady: searcherReadiness.ready,
-          },
-          peerCountAtDispatch: {
-            publisher: publisherPeers.length,
-            searcher: searcherPeers.length,
-          },
-          publisherSharedBefore,
-          publisherSharedAfter,
-          states,
-          resultCount: hits,
-          outcome: "completed_empty",
-          finalState: state,
-        };
-      }
-      if (Date.now() >= deadline) {
-        return {
-          publisherInstanceId: publisherRecord.id,
-          searcherInstanceId: searcherRecord.id,
-          fixture,
-          query: fixture.token,
-          dispatchedAt,
-          searchId,
-          readinessAtDispatch: {
-            publisherStatusReady: publisherReadiness.statusReady,
-            publisherSearchesReady: publisherReadiness.searchesReady,
-            publisherReady: publisherReadiness.ready,
-            searcherStatusReady: searcherReadiness.statusReady,
-            searcherSearchesReady: searcherReadiness.searchesReady,
-            searcherReady: searcherReadiness.ready,
-          },
-          peerCountAtDispatch: {
-            publisher: publisherPeers.length,
-            searcher: searcherPeers.length,
-          },
-          publisherSharedBefore,
-          publisherSharedAfter,
-          states,
-          resultCount: hits,
-          outcome: "timed_out",
-          finalState: state,
-        };
-      }
-      await sleep(pollIntervalMs);
+      const hits = detail.hits.filter(
+        (hit) =>
+          hit.origin === "network" &&
+          hit.file_id_hex?.toLowerCase() === id &&
+          hit.file_size === fixture.sizeBytes &&
+          hit.filename === fixture.fileName,
+      ).length;
+      pushState(states, { observedAt: new Date().toISOString(), state, hits });
+      const outcome =
+        Date.now() >= deadline
+          ? "timed_out"
+          : hits
+            ? "found"
+            : isTerminalSearchState(state)
+              ? "completed_empty"
+              : undefined;
+      if (outcome) return { ...result, resultCount: hits, outcome, finalState: state };
+      await sleep(Math.min(pollIntervalMs, deadline - Date.now()));
     }
   }
+}
+
+function sharedId(file?: Record<string, unknown>): string | undefined {
+  const nested = file?.identity as Record<string, unknown> | undefined;
+  const id = file?.file_hash_md4_hex ?? file?.file_id_hex ?? nested?.file_id_hex;
+  return typeof id === "string" && /^[a-f0-9]{32}$/i.test(id) ? id.toLowerCase() : undefined;
+}
+
+function sharedSize(file?: Record<string, unknown>): unknown {
+  return file?.file_size ?? (file?.identity as Record<string, unknown> | undefined)?.file_size;
 }
 
 function isTerminalSearchState(state: string): boolean {
@@ -222,12 +256,7 @@ function pushState(
   states.push(sample);
 }
 
-function clampInt(
-  value: number | undefined,
-  fallback: number,
-  min: number,
-  max: number,
-): number {
+function clampInt(value: number | undefined, fallback: number, min: number, max: number): number {
   if (typeof value !== "number" || !Number.isInteger(value)) return fallback;
   return Math.min(max, Math.max(min, value));
 }
@@ -247,7 +276,7 @@ async function captureFixtureSnapshot(
       typeof entry["identity"] === "object" && entry["identity"] !== null
         ? (entry["identity"] as Record<string, unknown>)
         : undefined;
-    return identity?.["file_name"] === fileName;
+    return (entry.file_name ?? identity?.file_name) === fileName;
   });
   return {
     file,

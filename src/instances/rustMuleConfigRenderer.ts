@@ -39,7 +39,10 @@ export function renderManagedRustMuleConfig(
   appendMaybeNumber(lines, "forward_port", template.sam.forwardPort);
   appendMaybeNumber(lines, "control_timeout_secs", template.sam.controlTimeoutSecs);
 
+  appendMaybeNumber(lines, "max_active_uploads", template.sam.maxActiveUploads);
+  appendMaybeBoolean(lines, "peer_source_exchange", template.sam.peerSourceExchange);
   lines.push("", "[general]");
+  appendMaybeString(lines, "download_storage", template.general.downloadStorage);
   lines.push(`data_dir = ${tomlString(input.runtime.stateDir)}`);
   lines.push("auto_open_ui = false");
   appendMaybeString(lines, "log_level", template.general.logLevel);
@@ -68,6 +71,8 @@ function normalizeTemplate(
   return {
     sessionNamePrefix: source.sessionNamePrefix,
     sam: {
+      maxActiveUploads: source.sam?.maxActiveUploads,
+      peerSourceExchange: source.sam?.peerSourceExchange,
       host: source.sam?.host ?? source.samHost,
       port: source.sam?.port ?? source.samPort,
       udpPort: source.sam?.udpPort ?? source.samUdpPort,
@@ -77,6 +82,7 @@ function normalizeTemplate(
       controlTimeoutSecs: source.sam?.controlTimeoutSecs ?? source.samControlTimeoutSecs,
     },
     general: {
+      downloadStorage: source.general?.downloadStorage,
       logLevel: source.general?.logLevel ?? source.generalLogLevel,
       logToFile: source.general?.logToFile ?? source.generalLogToFile,
       logFileName: source.general?.logFileName ?? source.generalLogFileName,

@@ -30,6 +30,7 @@ import type {
   Peer,
   PollOptions,
   RoutingBucket,
+  RustMuleDownloadEntry,
   RustMuleDownloadsResponse,
   RustMuleKeywordSearchResponse,
   RustMuleReadiness,
@@ -73,6 +74,7 @@ export class RustMuleClient {
     apiPrefix = "/api/v1",
     debugTokenPath?: string,
     httpTimeoutMs = DEFAULT_HTTP_TIMEOUT_MS,
+    lifetime?: AbortSignal,
   ) {
     this.transport = new RustMuleClientTransport(
       baseUrl,
@@ -80,6 +82,7 @@ export class RustMuleClient {
       apiPrefix,
       debugTokenPath,
       httpTimeoutMs,
+      lifetime,
     );
   }
 
@@ -148,9 +151,50 @@ export class RustMuleClient {
     return this.postSharedAction("/shared/actions/republish_keywords");
   }
 
+  async getUploads(): Promise<Record<string, unknown>[]> {
+    const { uploads } = await this.transport.get<{ uploads: Record<string, unknown>[] }>(
+      "/uploads",
+    );
+    if (!Array.isArray(uploads)) throw new Error("Invalid upload snapshot");
+    return uploads;
+  }
+
   async getDownloads(): Promise<RustMuleDownloadsResponse> {
     const payload = await this.transport.get<Record<string, unknown>>("/downloads");
     return normalizeDownloads(payload);
+  }
+
+  async searchSources(fileId: string, size: number): Promise<void> {
+    const response = await this.transport.post<{ queued: boolean }>("/kad/search_sources", {
+      file_id_hex: fileId,
+      file_size: size,
+    });
+    if (response.queued !== true) throw new Error("source query rejected");
+  }
+
+  async hasSources(fileId: string): Promise<boolean> {
+    const result = await this.transport.get<{
+      file_id_hex: string;
+      sources: { source_id_hex: string }[];
+    }>("/kad/sources/" + encodeURIComponent(fileId));
+    return (
+      result.file_id_hex === fileId &&
+      Array.isArray(result.sources) &&
+      result.sources.some((s) => /^[\da-f]{32}$/i.test(s.source_id_hex))
+    );
+  }
+
+  async createDownload(
+    fileName: string,
+    fileId: string,
+    size: number,
+  ): Promise<RustMuleDownloadEntry> {
+    const result = await this.transport.post<{ download: RustMuleDownloadEntry }>("/downloads", {
+      file_name: fileName,
+      file_hash_md4_hex: fileId,
+      file_size: size,
+    });
+    return result.download;
   }
 
   async startKeywordSearch(input: {
@@ -256,18 +300,18 @@ export class RustMuleClient {
   }
 
   async getLookupStats(): Promise<LookupStats> {
-    let events: Record<string, unknown>;
+    let snapshot: Record<string, unknown>;
     try {
-      events = await this.transport.get<Record<string, unknown>>("/events");
+      snapshot = await this.getStatus();
     } catch (err) {
       if (!isRecoverableReadError(err)) {
         throw err;
       }
       log("warn", "rustMuleClient", `Lookup stats unavailable, using fallback: ${String(err)}`);
-      events = {};
+      snapshot = {};
     }
 
-    return normalizeLookupStats(events);
+    return normalizeLookupStats(snapshot);
   }
 
   async triggerBootstrap(options: PollOptions = {}): Promise<BootstrapJobResult> {
@@ -295,9 +339,13 @@ export class RustMuleClient {
       body["target_id"] = targetId.trim();
     }
 
-    const started = await this.transport.post<Record<string, unknown>>("/debug/trace_lookup", body, {
-      debug: true,
-    });
+    const started = await this.transport.post<Record<string, unknown>>(
+      "/debug/trace_lookup",
+      body,
+      {
+        debug: true,
+      },
+    );
     const traceId = readString(started, ["trace_id", "traceId"]);
     if (!traceId) {
       throw new Error(`Trace lookup response missing trace_id: ${JSON.stringify(started)}`);
@@ -313,6 +361,7 @@ export class RustMuleClient {
 
   private async postSharedAction(path: string): Promise<RustMuleSharedActionsResponse> {
     const payload = await this.transport.post<Record<string, unknown>>(path, { confirm: true });
+    if (payload.started === false) throw new Error("Shared action rejected");
     return normalizeSharedActions(payload);
   }
 }

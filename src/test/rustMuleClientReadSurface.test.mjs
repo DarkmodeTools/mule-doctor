@@ -270,7 +270,7 @@ test("RustMuleClient sends X-Debug-Token on debug endpoints and tolerates 403", 
   }
 });
 
-test("RustMuleClient derives lookup stats from /events totals and canonical ratios", async () => {
+test("RustMuleClient derives lookup stats from /status totals and canonical ratios", async () => {
   const calls = [];
   global.fetch = async (url) => {
     calls.push(url);
@@ -287,7 +287,7 @@ test("RustMuleClient derives lookup stats from /events totals and canonical rati
   const client = new RustMuleClient("http://127.0.0.1:17835");
   const stats = await client.getLookupStats();
 
-  assert.equal(calls[0], "http://127.0.0.1:17835/api/v1/events");
+  assert.equal(calls[0], "http://127.0.0.1:17835/api/v1/status");
   assert.equal(stats.total, 100);
   assert.equal(stats.successful, 60);
   assert.equal(stats.failed, 30);
@@ -365,7 +365,7 @@ test("RustMuleClient returns graceful fallback when status endpoint is missing (
   assert.equal(node.uptime, 0);
 });
 
-test("RustMuleClient returns graceful fallback when events endpoint is missing (404)", async () => {
+test("RustMuleClient returns graceful fallback when lookup status is missing (404)", async () => {
   global.fetch = async () => makeJsonResponse({ code: 404 }, 404);
 
   const client = new RustMuleClient("http://127.0.0.1:17835");
@@ -385,4 +385,13 @@ test("RustMuleClient surfaces 403 for core read endpoints", async () => {
   await assert.rejects(() => client.getNodeInfo(), /failed with status 403/);
   await assert.rejects(() => client.getPeers(), /failed with status 403/);
   await assert.rejects(() => client.getLookupStats(), /failed with status 403/);
+});
+
+test("JSON deadline includes the body after successful headers", async () => {
+  global.fetch = async (_url, { signal }) => ({
+    ok: true,
+    json: () => new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason))),
+  });
+  const client = new RustMuleClient("http://localhost", undefined, "/api/v1", undefined, 100);
+  await assert.rejects(() => client.getStatus(), /timed out/i);
 });

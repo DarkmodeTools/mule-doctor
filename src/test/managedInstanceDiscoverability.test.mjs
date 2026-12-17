@@ -1,253 +1,163 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-
 import { ManagedInstanceDiscoverabilityService } from "../../dist/instances/managedInstanceDiscoverability.js";
 
-function makeClient(sequence) {
-  let detailIndex = 0;
-  return {
+const id = "f".repeat(32);
+const token = "md112233";
+const fixture = { token, fileName: token + ".txt", sizeBytes: 64 };
+const hit = { filename: fixture.fileName, file_size: 64, origin: "network", file_id_hex: id };
+const options = {
+  publisherInstanceId: "publisher",
+  searcherInstanceId: "searcher",
+  pollIntervalMs: 100,
+  timeoutMs: 2000,
+};
+
+function setup({
+  hits = [hit],
+  nested = false,
+  fail = false,
+  absent = false,
+  staleAck = false,
+} = {}) {
+  const calls = [],
+    dispatches = [];
+  let action,
+    waited = false;
+  const client = {
     async loadToken() {},
     async getReadiness() {
       return { ready: true, statusReady: true, searchesReady: true };
     },
+    async getSearches() {
+      return {
+        searches: [{ keyword_label: staleAck ? "previous" : token, got_publish_ack: true }],
+      };
+    },
     async getPeers() {
-      return sequence.peers ?? [];
+      return [{ id: "peer" }];
+    },
+    async getSharedActions() {
+      if (action === "reindex" && !waited) {
+        waited = true;
+        calls.push("running");
+        return { actions: [{ action, state: "running" }] };
+      }
+      calls.push(action + "-done");
+      return {
+        actions: [
+          { action, state: fail ? "failed" : "succeeded", failed_total: 0, queued_total: 1 },
+        ],
+      };
     },
     async startKeywordSearch({ query }) {
-      return {
-        keyword_id_hex: sequence.searchId,
-        search_id_hex: sequence.searchId,
-        query,
-      };
+      assert.equal(query, token);
+      calls.push("search");
+      return { keyword_id_hex: id };
     },
     async getSearchDetail(searchId) {
-      assert.equal(searchId, sequence.searchId);
-      const current = sequence.details[Math.min(detailIndex, sequence.details.length - 1)];
-      detailIndex += 1;
-      return current;
+      assert.equal(searchId, id);
+      return { search: { state: "complete" }, hits };
     },
   };
-}
-
-test("ManagedInstanceDiscoverabilityService completes with found outcome", async () => {
-  const publisherRecord = { id: "publisher" };
-  const searcherRecord = { id: "searcher" };
-  const searcherClient = makeClient({
-    searchId: "feedfacefeedfacefeedfacefeedface",
-    peers: [{ id: "p1" }, { id: "p2" }],
-    details: [
-      { search: { state: "running" }, hits: [] },
-      { search: { state: "running" }, hits: [{ filename: "fixture.txt" }] },
-    ],
-  });
-  const publisherClient = {
-    async loadToken() {},
-    async getReadiness() {
-      return { ready: true, statusReady: true, searchesReady: true };
-    },
-    async getPeers() {
-      return [{ id: "p0" }];
-    },
-  };
-  const diagnostics = {
-    async getInstanceRecord(id) {
-      return id === "publisher" ? publisherRecord : searcherRecord;
-    },
-    getClientForInstance(record) {
-      return record.id === "publisher" ? publisherClient : searcherClient;
-    },
-  };
-  const sharingCalls = [];
-  const sharing = {
-    async getOverview() {
-      return {
-        files: [
-          {
-            identity: {
-              file_name: "mule-doctor-publisher-discoverability.txt",
-            },
-            keyword_publish_queued: false,
-            keyword_publish_acked: 1,
-          },
-        ],
-        actions: [{ kind: "republish_keywords", state: "idle" }],
-        downloads: [],
-      };
-    },
-    async ensureFixture(id, input = {}) {
-      sharingCalls.push(["ensureFixture", id, input.fixtureId]);
-      return {
-        fixtureId: input.fixtureId ?? "discoverability",
-        token: "mule-doctor-publisher-discoverability",
-        fileName: "mule-doctor-publisher-discoverability.txt",
-        relativePath: "mule-doctor-publisher-discoverability.txt",
-        absolutePath: "/tmp/mule-doctor-publisher-discoverability.txt",
-        sizeBytes: 64,
-      };
-    },
-    async triggerReindex(id) {
-      sharingCalls.push(["reindex", id]);
-      return {};
-    },
-    async triggerRepublishSources(id) {
-      sharingCalls.push(["republishSources", id]);
-      return {};
-    },
-    async triggerRepublishKeywords(id) {
-      sharingCalls.push(["republishKeywords", id]);
-      return {};
-    },
-  };
-
-  const service = new ManagedInstanceDiscoverabilityService(diagnostics, sharing);
-  const result = await service.runControlledCheck({
-    publisherInstanceId: "publisher",
-    searcherInstanceId: "searcher",
-    pollIntervalMs: 1,
-    timeoutMs: 1_000,
-  });
-
-  assert.equal(result.outcome, "found");
-  assert.equal(result.resultCount, 1);
-  assert.equal(result.searchId, "feedfacefeedfacefeedfacefeedface");
-  assert.equal(result.publisherSharedBefore.file.identity.file_name, "mule-doctor-publisher-discoverability.txt");
-  assert.equal(result.publisherSharedAfter.file.identity.file_name, "mule-doctor-publisher-discoverability.txt");
-  assert.deepEqual(sharingCalls, [
-    ["ensureFixture", "publisher", undefined],
-    ["reindex", "publisher"],
-    ["republishSources", "publisher"],
-    ["republishKeywords", "publisher"],
-  ]);
-  assert.deepEqual(
-    result.states.map((entry) => [entry.state, entry.hits]),
-    [
-      ["running", 0],
-      ["running", 1],
-    ],
-  );
-});
-
-test("ManagedInstanceDiscoverabilityService returns completed_empty for terminal empty search", async () => {
   const diagnostics = {
     async getInstanceRecord(id) {
       return { id };
     },
-    getClientForInstance(record) {
-      if (record.id === "publisher") {
-        return {
-          async loadToken() {},
-          async getReadiness() {
-            return { ready: true, statusReady: true, searchesReady: true };
-          },
-          async getPeers() {
-            return [];
-          },
-        };
-      }
-      return makeClient({
-        searchId: "deadbeefdeadbeefdeadbeefdeadbeef",
-        peers: [],
-        details: [{ search: { state: "completed" }, hits: [] }],
-      });
+    getClientForInstance() {
+      return client;
     },
   };
   const sharing = {
     async getOverview() {
-      return {
-        files: [],
-        actions: [],
-        downloads: [],
-      };
+      const file = nested
+        ? { identity: { file_id_hex: id, file_name: fixture.fileName, file_size: 64 } }
+        : { file_name: fixture.fileName, file_size: 64, file_hash_md4_hex: id };
+      return { files: absent || !waited ? [] : [file], actions: [], downloads: [] };
     },
-    async ensureFixture() {
-      return {
-        fixtureId: "discoverability",
-        token: "mule-doctor-publisher-discoverability",
-        fileName: "mule-doctor-publisher-discoverability.txt",
-        relativePath: "mule-doctor-publisher-discoverability.txt",
-        absolutePath: "/tmp/mule-doctor-publisher-discoverability.txt",
-        sizeBytes: 64,
-      };
+    async ensureFixture(_id, params) {
+      assert.equal(params.fresh, true);
+      return fixture;
     },
-    async triggerReindex() {},
-    async triggerRepublishSources() {},
-    async triggerRepublishKeywords() {},
-  };
-
-  const service = new ManagedInstanceDiscoverabilityService(diagnostics, sharing);
-  const result = await service.runControlledCheck({
-    publisherInstanceId: "publisher",
-    searcherInstanceId: "searcher",
-    pollIntervalMs: 1,
-    timeoutMs: 1_000,
-  });
-
-  assert.equal(result.outcome, "completed_empty");
-  assert.equal(result.finalState, "completed");
-  assert.equal(result.resultCount, 0);
-  assert.equal(result.publisherSharedBefore.file, undefined);
-  assert.equal(result.publisherSharedAfter.file, undefined);
-});
-
-test("ManagedInstanceDiscoverabilityService records dispatch-time search health", async () => {
-  const dispatchRecords = [];
-  const diagnostics = {
-    async getInstanceRecord(id) {
-      return { id };
+    async triggerReindex() {
+      calls.push((action = "reindex"));
     },
-    getClientForInstance(record) {
-      if (record.id === "publisher") {
-        return {
-          async loadToken() {},
-          async getReadiness() {
-            return { ready: true, statusReady: true, searchesReady: true };
-          },
-          async getPeers() {
-            return [{ id: "p0" }];
-          },
-        };
-      }
-      return makeClient({
-        searchId: "search-dispatch-1",
-        peers: [{ id: "p1" }],
-        details: [{ search: { state: "completed" }, hits: [] }],
-      });
+    async triggerRepublishSources() {
+      calls.push((action = "republish_sources"));
+    },
+    async triggerRepublishKeywords() {
+      calls.push((action = "republish_keywords"));
     },
   };
-  const sharing = {
-    async getOverview() {
-      return { files: [], actions: [], downloads: [] };
-    },
-    async ensureFixture() {
-      return {
-        fixtureId: "discoverability",
-        token: "mule-doctor-publisher-discoverability",
-        fileName: "mule-doctor-publisher-discoverability.txt",
-        relativePath: "mule-doctor-publisher-discoverability.txt",
-        absolutePath: "/tmp/mule-doctor-publisher-discoverability.txt",
-        sizeBytes: 64,
-      };
-    },
-    async triggerReindex() {},
-    async triggerRepublishSources() {},
-    async triggerRepublishKeywords() {},
-  };
-
   const service = new ManagedInstanceDiscoverabilityService(diagnostics, sharing, {
     async appendControlledDiscoverabilityDispatch(record) {
-      dispatchRecords.push(record);
+      dispatches.push(record);
     },
   });
-  await service.runControlledCheck({
-    publisherInstanceId: "publisher",
-    searcherInstanceId: "searcher",
-    pollIntervalMs: 1,
-    timeoutMs: 1_000,
-  });
+  return { calls, dispatches, service };
+}
 
-  assert.equal(dispatchRecords.length, 1);
-  assert.equal(dispatchRecords[0].publisherInstanceId, "publisher");
-  assert.equal(dispatchRecords[0].searcherInstanceId, "searcher");
-  assert.equal(dispatchRecords[0].query, "mule-doctor-publisher-discoverability");
-  assert.equal(dispatchRecords[0].dispatch.search_id_hex, "search-dispatch-1");
+test("waits for each action, snapshots flat metadata and records the dispatch", async () => {
+  const { service, calls, dispatches } = setup({ hits: [{ ...hit, origin: "local" }, hit] });
+  const result = await service.runControlledCheck(options);
+  assert.deepEqual(calls, [
+    "reindex",
+    "running",
+    "reindex-done",
+    "republish_sources",
+    "republish_sources-done",
+    "republish_keywords",
+    "republish_keywords-done",
+    "search",
+  ]);
+  assert.equal(result.outcome, "found");
+  assert.equal(result.resultCount, 1);
+  assert.equal(result.publisherSharedBefore.file, undefined);
+  assert.equal(result.publisherSharedAfter.file.file_hash_md4_hex, id);
+  assert.equal(dispatches.length, 1);
+  assert.equal(dispatches[0].query, token);
+  assert.equal(dispatches[0].publisherInstanceId, "publisher");
+  assert.equal(dispatches[0].searcherInstanceId, "searcher");
+});
+
+test("nested publisher identity remains supported", async () => {
+  const { service } = setup({ nested: true });
+  assert.equal((await service.runControlledCheck(options)).outcome, "found");
+});
+
+test("local, unrelated, wrong-size, wrong-name and unclassified hits do not pass", async () => {
+  const { service } = setup({
+    hits: [
+      { ...hit, origin: "local" },
+      { ...hit, origin: undefined },
+      { ...hit, file_id_hex: "0".repeat(32) },
+      { ...hit, file_size: 1 },
+      { ...hit, filename: "other.bin" },
+    ],
+  });
+  const result = await service.runControlledCheck(options);
+  assert.equal(result.outcome, "completed_empty");
+  assert.equal(result.resultCount, 0);
+  assert.equal(result.states[0].hits, 0);
+});
+
+test("rejects missing files, failed work and self-discovery before publication", async () => {
+  for (const config of [{ absent: true }, { fail: true }]) {
+    const { service, calls } = setup(config);
+    await assert.rejects(service.runControlledCheck(options), /fixture|action/);
+    assert.ok(!calls.includes("republish_sources"));
+  }
+  const { service, calls } = setup();
+  await assert.rejects(
+    service.runControlledCheck({ ...options, searcherInstanceId: "publisher" }),
+    /distinct/,
+  );
+  assert.equal(calls.length, 0);
+});
+
+test("an acknowledgement for another keyword cannot trigger a search", async () => {
+  const { service, calls } = setup({ staleAck: true });
+  await assert.rejects(service.runControlledCheck({ ...options, timeoutMs: 1000 }), /timed out/);
+  assert.ok(calls.includes("republish_keywords-done"));
+  assert.ok(!calls.includes("search"));
 });

@@ -59,8 +59,8 @@ export interface RustMuleKeywordHit {
   filename?: string;
   file_size?: number;
   file_type?: string;
-  publish_info?: Record<string, unknown>;
-  origin?: Record<string, unknown>;
+  publish_info?: number | Record<string, unknown>;
+  origin?: string | Record<string, unknown>;
   [key: string]: unknown;
 }
 

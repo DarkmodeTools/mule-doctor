@@ -15,6 +15,7 @@ export class ManagedInstanceDiagnosticsService {
   constructor(
     instanceManager: InstanceManager,
     options: { apiPrefix?: string; httpTimeoutMs?: number } = {},
+    private readonly lifetime?: AbortSignal,
   ) {
     this.instanceManager = instanceManager;
     this.apiPrefix = options.apiPrefix ?? "/api/v1";
@@ -79,6 +80,7 @@ export class ManagedInstanceDiagnosticsService {
       this.apiPrefix,
       record.runtime.debugTokenPath,
       this.httpTimeoutMs,
+      this.lifetime,
     );
     this.clients.set(record.id, { cacheKey, client });
     return client;

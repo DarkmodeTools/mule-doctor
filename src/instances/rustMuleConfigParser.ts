@@ -189,6 +189,18 @@ function parseSamSection(value: unknown): NonNullable<ManagedRustMuleConfigTempl
       "sam.controlTimeoutSecs",
     );
   }
+  if (hasOwn(sectionValue, "maxActiveUploads")) {
+    const count = expectNumber(sectionValue.maxActiveUploads, "sam.maxActiveUploads");
+    if (!Number.isInteger(count) || count < 1 || count > 65535)
+      throw new Error("Invalid sam.maxActiveUploads");
+    parsed.maxActiveUploads = count;
+  }
+  if (hasOwn(sectionValue, "peerSourceExchange")) {
+    parsed.peerSourceExchange = expectBoolean(
+      sectionValue.peerSourceExchange,
+      "sam.peerSourceExchange",
+    );
+  }
   if (hasOwn(sectionValue, "sessionName")) {
     parsed.sessionName = true as never;
   }
@@ -208,6 +220,13 @@ function parseGeneralSection(
     "Managed rust-mule config template section 'general' contains unsupported keys",
   );
   const parsed: NonNullable<ManagedRustMuleConfigTemplate["general"]> = {};
+  if (hasOwn(sectionValue, "downloadStorage")) {
+    parsed.downloadStorage = expectEnum(
+      sectionValue.downloadStorage,
+      ["native", "imule"] as const,
+      "general.downloadStorage",
+    );
+  }
   if (hasOwn(sectionValue, "logLevel")) {
     parsed.logLevel = expectString(sectionValue.logLevel, "general.logLevel");
   }

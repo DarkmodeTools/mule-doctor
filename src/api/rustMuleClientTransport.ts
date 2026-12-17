@@ -27,6 +27,7 @@ export class RustMuleClientTransport {
     apiPrefix = "/api/v1",
     debugTokenPath?: string,
     httpTimeoutMs = DEFAULT_HTTP_TIMEOUT_MS,
+    private readonly lifetime?: AbortSignal,
   ) {
     this.baseUrl = baseUrl.replace(/\/+$/, "");
     const trimmedPrefix = apiPrefix.trim();
@@ -75,11 +76,7 @@ export class RustMuleClientTransport {
 
   async get<T>(path: string, options: RequestOptions = {}): Promise<T> {
     const url = this.resolveUrl(path);
-    const res = await this.fetchWithTimeout("GET", url, { headers: this.headers(options) });
-    if (!res.ok) {
-      throw new HttpError("GET", url, res.status);
-    }
-    return res.json() as Promise<T>;
+    return this.fetchJson<T>("GET", url, { headers: this.headers(options) });
   }
 
   async post<T>(
@@ -88,15 +85,11 @@ export class RustMuleClientTransport {
     options: RequestOptions = {},
   ): Promise<T> {
     const url = this.resolveUrl(path);
-    const res = await this.fetchWithTimeout("POST", url, {
+    return this.fetchJson<T>("POST", url, {
       method: "POST",
       headers: this.headers(options),
       body: JSON.stringify(body),
     });
-    if (!res.ok) {
-      throw new HttpError("POST", url, res.status);
-    }
-    return res.json() as Promise<T>;
   }
 
   async pollDebugResult<T extends Record<string, unknown>>(
@@ -131,20 +124,25 @@ export class RustMuleClientTransport {
     return h;
   }
 
-  private async fetchWithTimeout(
-    method: string,
-    url: string,
-    init: RequestInit,
-  ): Promise<Response> {
+  private async fetchJson<T>(method: string, url: string, init: RequestInit): Promise<T> {
     const controller = new AbortController();
     const timeout = setTimeout(() => {
       controller.abort();
     }, this.httpTimeoutMs);
 
     try {
-      return await fetch(url, { ...init, signal: controller.signal });
+      const signal = this.lifetime
+        ? AbortSignal.any([this.lifetime, controller.signal])
+        : controller.signal;
+      const res = await fetch(url, { ...init, signal, redirect: "error" });
+      if (!res.ok) {
+        await res.body?.cancel();
+        throw new HttpError(method, url, res.status);
+      }
+      // The deadline includes stalled bodies, not just the response headers.
+      return (await res.json()) as T;
     } catch (err) {
-      if (isAbortError(err)) {
+      if (controller.signal.aborted || isAbortError(err)) {
         throw new RequestTimeoutError(method, url, this.httpTimeoutMs);
       }
       throw err;

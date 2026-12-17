@@ -760,7 +760,7 @@ Typical data:
 
 Notes:
 
-- uses rust-mule `/events`
+- reads counters from the JSON snapshot at `/status`. The separate `/events` endpoint streams SSE
 - mule-doctor derives normalized summary fields from raw counters
 - transient read failures degrade to a zeroed fallback result
 

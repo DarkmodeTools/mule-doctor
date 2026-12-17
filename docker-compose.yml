@@ -5,7 +5,7 @@ services:
       context: .
       dockerfile: Dockerfile
       args:
-        RUST_MULE_REPO: ${RUST_MULE_REPO:-https://github.com/DarkmodeBrewing/rust-mule.git}
+        RUST_MULE_REPO: ${RUST_MULE_REPO:-https://github.com/DarkmodeTools/rust-mule.git}
         RUST_MULE_REF: ${RUST_MULE_REF:-main}
     restart: unless-stopped
     ulimits:
@@ -23,7 +23,7 @@ services:
       RUST_MULE_API_URL: ${RUST_MULE_API_URL:-http://127.0.0.1:17835}
       RUST_MULE_API_PREFIX: ${RUST_MULE_API_PREFIX:-/api/v1}
       RUST_MULE_LOG_PATH: ${RUST_MULE_LOG_PATH:-/data/logs/rust-mule.log}
-      RUST_MULE_TOKEN_PATH: ${RUST_MULE_TOKEN_PATH:-/data/token}
+      RUST_MULE_TOKEN_PATH: ${RUST_MULE_TOKEN_PATH:-/data/api.token}
       RUST_MULE_DEBUG_TOKEN_FILE: ${RUST_MULE_DEBUG_TOKEN_FILE:-/data/debug.token}
       RUST_MULE_SOURCE_PATH: ${RUST_MULE_SOURCE_PATH:-/opt/rust-mule}
       RUST_MULE_CONFIG: ${RUST_MULE_CONFIG:-/data/config.toml}
