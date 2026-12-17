@@ -1040,3 +1040,7 @@ The standalone harness owns its private run directory. The policy in `src/incide
 ## Soak runtime
 
 The runner supervises one disposable lab across batches. Workload planning rotates disjoint pairs around a fixed index. The sampler observes managed process records, OS counters and public HTTP snapshots. KAD peer-list errors remain unknown so an unavailable counter is not mistaken for a confirmed empty list. Rule outcomes flow into the same run-scoped incident store. The [runbook](../soak.md) describes deadlines, cleanup and evidence files.
+
+## Operator review boundary
+
+The authenticated console reads a single server-configured run. Its standalone mode excludes unrelated control and log endpoints. Clients can request a review transition with current evidence or ask for a bounded investigation. Only the incident store writes human transitions. The model service has no process controls or patch tools. It validates fixed choices against the original severity and evidence, checks the incident again after the response and records advice in a separate audit. Event-driven delivery reserves one attempt per opening to avoid resending on every sample. See [the operator guide](../dashboard.md).

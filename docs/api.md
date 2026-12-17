@@ -1645,3 +1645,9 @@ More likely to evolve:
 - exact search/download state strings
 - exact publish counters and ack fields on `/api/v1/shared`
 - whether background publish work is modeled through search-thread state or dedicated publish-job surfaces
+
+## Soak dashboard
+
+Authenticated `GET /api/soak` returns the configured run snapshot, a stale flag, client samples, transfer history, incidents, investigations and integration flags. The working directory is fixed at startup. Missing configuration returns 404. Unreadable data returns 503.
+
+Authenticated `POST /api/soak` accepts a same-origin JSON request with an incident UUID in `id`, current integer `occurrences`, and `action`. Use `acknowledge`, `resolve` or `verify` with a short `reference`, or `investigate` for optional advisory review. A 409 requires checking configuration or refreshing the incident. A 429 indicates a busy model or cooldown. Inspect the returned audit outcome before using advice. See [operator instructions](dashboard.md).

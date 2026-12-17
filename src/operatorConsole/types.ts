@@ -156,6 +156,8 @@ export interface OperatorEventsStore {
 }
 
 export interface OperatorConsoleConfig {
+  dashboard?: import("../investigations/service.js").Investigations;
+  dashboardOnly?: boolean;
   authToken?: string;
   host?: string;
   port?: number;

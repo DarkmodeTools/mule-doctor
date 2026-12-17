@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Soak dashboard · mule-doctor</title>
+    <link rel="stylesheet" href="/static/operatorConsole/soak.css" />
+  </head>
+  <body>
+    <header>
+      <div class="wrap top">
+        <strong class="brand"
+          ><svg aria-hidden="true" viewBox="0 0 36 36" width="32" height="32">
+            <rect width="36" height="36" rx="9" fill="#53dcbd" />
+            <path
+              d="M5 19h7l3-10 6 18 3-8h7"
+              stroke="#122938"
+              stroke-width="3"
+              stroke-linejoin="round"
+              fill="none"
+            />
+          </svg>
+          mule-doctor</strong
+        >
+        <nav>
+          <a href="#overview">Overview</a><a href="#clients">Clients</a
+          ><a href="#network">Network</a><a href="#transfers">Transfers</a
+          ><a href="#incidents">Incidents</a><a href="#activity">LLM activity</a>
+        </nav>
+        <form method="POST" action="/auth/logout"><button>Sign out</button></form>
+      </div>
+    </header>
+    <main class="wrap">
+      <section id="overview">
+        <div class="line">
+          <div>
+            <p class="eyebrow" id="mode">WORKLOAD MONITOR</p>
+            <h1>Soak dashboard</h1>
+          </div>
+          <div class="line">
+            <span id="status" class="badge">Connecting</span><button id="refresh">Refresh</button>
+          </div>
+        </div>
+        <p class="note" id="run"></p>
+        <p id="notice" role="status" hidden></p>
+        <div id="metrics" class="metrics"></div>
+      </section>
+      <section class="card" id="clients">
+        <div class="line">
+          <h2>Clients</h2>
+          <span class="note" id="snapshot"></span>
+        </div>
+        <div class="scroll" id="process"></div>
+      </section>
+      <section class="card" id="network">
+        <div class="line">
+          <h2>Network</h2>
+          <span class="note">Counters per process · latest sample</span>
+        </div>
+        <div class="scroll" id="kad"></div>
+      </section>
+      <section class="card" id="transfers">
+        <div class="line">
+          <h2>Transfers</h2>
+          <span class="note" id="batch"></span>
+        </div>
+        <div id="active"></div>
+        <div class="scroll" id="attempts"></div>
+      </section>
+      <section class="card" id="incidents">
+        <div class="line">
+          <h2>Incidents</h2>
+          <span id="delivery" class="note"></span>
+        </div>
+        <div id="review">
+          <div id="queue"></div>
+          <div id="detail">
+            <div id="facts"></div>
+            <form id="action">
+              <label
+                >Review reference<input
+                  id="reference"
+                  required
+                  maxlength="80"
+                  pattern="[A-Za-z0-9_.#\-]+"
+                  placeholder="Ticket, fix or retest ID" /></label
+              ><button class="primary" id="transition">Acknowledge</button
+              ><button type="button" id="investigate">Investigate</button>
+            </form>
+            <p class="note" id="help"></p>
+          </div>
+        </div>
+      </section>
+      <section class="card" id="activity">
+        <div class="line">
+          <h2>LLM activity</h2>
+          <span class="note" id="model"></span>
+        </div>
+        <div id="audit" class="scroll"></div>
+      </section>
+      <footer>
+        Updates every 10 seconds · QA run evidence stays independent of operator review
+      </footer>
+    </main>
+    <script type="module" src="/static/operatorConsole/soak.js"></script>
+  </body>
+</html>

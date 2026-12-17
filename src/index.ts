@@ -1,3 +1,4 @@
+import { dashboardFor } from "./operatorConsole/soakRoutes.js";
 /**
  * index.ts
  * Entry point for mule-doctor.
@@ -310,7 +311,9 @@ async function main(): Promise<void> {
   });
   let operatorConsole: OperatorConsoleServer | undefined;
   if (uiEnabled) {
+    const soakRoot = optionalEnv("MULE_DOCTOR_SOAK_DIR");
     operatorConsole = new OperatorConsoleServer({
+      dashboard: soakRoot ? dashboardFor(soakRoot) : undefined,
       authToken: uiAuthToken,
       host: uiHost,
       port: uiPort,

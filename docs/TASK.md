@@ -13,6 +13,10 @@ The [three-stage plan](triage.md) starts on the verified transfer harness in #11
 
 The [soak runner](soak.md) adds a duration window, controlled restarts between batches, optional parallel pairs, per-process telemetry and incident thresholds. The next stage consumes its snapshot and journals.
 
+### Milestone 3
+
+The [dashboard](dashboard.md) adds authenticated run and incident review with optional event-driven model checks. The next qualification gate is repeat KAD discovery and source lookup. The [handoff](governance/handoff.md) records the pilot failures and retest sequence.
+
 ## Current Baseline
 
 The following major slices are already landed on `main`:
