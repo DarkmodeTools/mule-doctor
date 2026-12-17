@@ -20,6 +20,9 @@ export const MANAGED_INSTANCE_TEMPLATE_MANAGED_CONFIG_KEYS = [
   "sam.forward_host",
   "sam.forward_port",
   "sam.control_timeout_secs",
+  "sam.max_active_uploads",
+  "sam.peer_source_exchange",
+  "general.download_storage",
   "general.log_level",
   "general.log_to_file",
   "general.log_file_name",
@@ -64,6 +67,8 @@ export const ALLOWED_TEMPLATE_SECTION_KEYS = {
     "forwardHost",
     "forwardPort",
     "controlTimeoutSecs",
+    "maxActiveUploads",
+    "peerSourceExchange",
     "sessionName",
   ] as const,
   general: [
@@ -71,6 +76,7 @@ export const ALLOWED_TEMPLATE_SECTION_KEYS = {
     "logToFile",
     "logFileName",
     "logFileLevel",
+    "downloadStorage",
     "dataDir",
     "autoOpenUi",
   ] as const,
@@ -94,6 +100,8 @@ export interface ManagedRustMuleConfigTemplate {
     forwardHost?: string;
     forwardPort?: number;
     controlTimeoutSecs?: number;
+    maxActiveUploads?: number;
+    peerSourceExchange?: boolean;
     sessionName?: never;
   };
   general?: {
@@ -101,6 +109,7 @@ export interface ManagedRustMuleConfigTemplate {
     logToFile?: boolean;
     logFileName?: string;
     logFileLevel?: string;
+    downloadStorage?: "native" | "imule";
     dataDir?: never;
     autoOpenUi?: never;
   };

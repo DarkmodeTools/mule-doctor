@@ -220,7 +220,7 @@ Recommended rebuild pattern:
 ```bash
 docker compose down
 docker compose build --no-cache --pull --progress=plain \
-  --build-arg RUST_MULE_REPO=https://github.com/DarkmodeBrewing/rust-mule.git \
+  --build-arg RUST_MULE_REPO=https://github.com/DarkmodeTools/rust-mule.git \
   --build-arg RUST_MULE_REF=<exact-rust-mule-commit-sha>
 docker compose up
 ```
@@ -239,7 +239,7 @@ docker run --rm --user root --entrypoint bash mule-doctor-mule-doctor -lc \
 - you can compare that to the current remote branch tip with:
 
 ```bash
-git ls-remote https://github.com/DarkmodeBrewing/rust-mule.git refs/heads/main
+git ls-remote https://github.com/DarkmodeTools/rust-mule.git refs/heads/main
 ```
 
 ## First Real Validation Pass
@@ -317,7 +317,7 @@ Use a pinned rebuild instead of relying on a moving branch ref:
 
 ```bash
 docker compose build --no-cache --pull --progress=plain \
-  --build-arg RUST_MULE_REPO=https://github.com/DarkmodeBrewing/rust-mule.git \
+  --build-arg RUST_MULE_REPO=https://github.com/DarkmodeTools/rust-mule.git \
   --build-arg RUST_MULE_REF=<exact-rust-mule-commit-sha>
 ```
 

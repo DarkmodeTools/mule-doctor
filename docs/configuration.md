@@ -127,7 +127,7 @@ These variables are read by [entrypoint.sh](../entrypoint.sh).
 | --- | --- | --- |
 | `RUST_MULE_BIN` | `/opt/rust-mule/target/release/rust-mule` | rust-mule binary launched by the container |
 | `RUST_MULE_CONFIG` | `/data/config.toml` | rust-mule config file passed to `--config` |
-| `RUST_MULE_TOKEN_PATH` | `/data/token` | Token file path the entrypoint waits for before starting mule-doctor |
+| `RUST_MULE_TOKEN_PATH` | `/data/api.token` | Token file path the entrypoint waits for before starting mule-doctor |
 | `RUST_MULE_LOG_PATH` | `/data/logs/rust-mule.log` | Log file rust-mule writes to in the container |
 | `RUST_MULE_EXTRA_ARGS` | empty | Additional rust-mule CLI arguments |
 | `TOKEN_WAIT_TIMEOUT_SEC` | `120` | Timeout waiting for the token file |
@@ -419,7 +419,7 @@ Typical important values:
 
 ```env
 RUST_MULE_CONFIG=/data/config.toml
-RUST_MULE_TOKEN_PATH=/data/token
+RUST_MULE_TOKEN_PATH=/data/api.token
 RUST_MULE_LOG_PATH=/data/logs/rust-mule.log
 RUST_MULE_API_URL=http://127.0.0.1:17835
 MULE_DOCTOR_DATA_DIR=/data/mule-doctor
@@ -436,3 +436,15 @@ What is documented here but still not ideal in implementation:
 - the full rust-mule readiness contract is still being aligned with the new `200 + ready: true/false` upstream behavior
 
 Those are tracked backlog items, not hidden behavior.
+
+## Peer transfer tests
+
+The [standalone transfer harness](transfer-harness.md) uses fresh native profiles. The operator-managed configuration template accepts these optional nested fields for separate experiments with a compatible Rust-Mule build.
+
+| Template field | TOML field | Accepted values |
+| --- | --- | --- |
+| `sam.maxActiveUploads` | `sam.max_active_uploads` | Integer from 1 through 65535 |
+| `sam.peerSourceExchange` | `sam.peer_source_exchange` | Boolean. Enabling it permits peer-suggested I2P destinations |
+| `general.downloadStorage` | `general.download_storage` | `native` or `imule`. Stage a disposable stopped slot in the instance's state/imule directory before starting in iMule mode |
+
+Omit these fields to retain upstream defaults.

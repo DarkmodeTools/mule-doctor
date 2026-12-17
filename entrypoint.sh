@@ -3,7 +3,7 @@ set -euo pipefail
 
 RUST_MULE_BIN="${RUST_MULE_BIN:-/opt/rust-mule/target/release/rust-mule}"
 RUST_MULE_CONFIG="${RUST_MULE_CONFIG:-/data/config.toml}"
-RUST_MULE_TOKEN_PATH="${RUST_MULE_TOKEN_PATH-/data/token}"
+RUST_MULE_TOKEN_PATH="${RUST_MULE_TOKEN_PATH-/data/api.token}"
 RUST_MULE_LOG_PATH="${RUST_MULE_LOG_PATH:-/data/logs/rust-mule.log}"
 RUST_MULE_EXTRA_ARGS="${RUST_MULE_EXTRA_ARGS:-}"
 TOKEN_WAIT_TIMEOUT_SEC="${TOKEN_WAIT_TIMEOUT_SEC:-120}"

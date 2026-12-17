@@ -1,6 +1,20 @@
 # mule-doctor
 
-Observability and diagnostic agent for `rust-mule` nodes.
+Test harness and diagnostic agent for `rust-mule` nodes.
+
+## Verify a transfer
+
+Run three real Rust-Mule processes through a private, in-process SAM relay. The [transfer harness](docs/transfer-harness.md) uses a new working directory and requires no OpenAI or Mattermost credentials. Build a Rust-Mule binary with the peer transfer implementation from PR #81.
+
+```sh
+npm ci
+npm run build
+npm run harness -- --binary ../rust-mule/target/release/rust-mule --work ./trial-01
+```
+
+Allow several minutes for bootstrap. Read `trial-01/result.json` for the verdict. The directory also contains private keys and tokens. Keep it out of version control.
+
+The remaining setup instructions apply to the diagnostic agent.
 
 ## Docs
 

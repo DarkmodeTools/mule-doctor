@@ -48,7 +48,8 @@ function summarizeSearchHighlights(searches: unknown[]): string[] {
   return searches
     .map((entry) => {
       const search = isRecord(entry) ? entry : {};
-      const label = readString(search.keyword_label) ?? readString(search.search_id_hex) ?? "search";
+      const label =
+        readString(search.keyword_label) ?? readString(search.search_id_hex) ?? "search";
       const state = readString(search.state) ?? "unknown";
       const hits = readNumber(search.hits);
       const tags = [
@@ -86,7 +87,8 @@ function summarizeDownloadHighlights(downloads: unknown[]): string[] {
   return downloads
     .map((entry) => {
       const download = isRecord(entry) ? entry : {};
-      const fileName = readString(download.file_name) ?? readString(download.file_hash_md4_hex) ?? "download";
+      const fileName =
+        readString(download.file_name) ?? readString(download.file_hash_md4_hex) ?? "download";
       const state = readString(download.state) ?? "unknown";
       const progress = readNumber(download.progress_pct);
       const sources = readNumber(download.source_count);
@@ -138,11 +140,18 @@ function normalizeSharedFiles(files: unknown[]): ManagedSharedFileDetail[] {
           readString(identity.file_id_hex) ??
           readString(file.file_name) ??
           "shared-file",
-        fileIdHex: readString(identity.file_id_hex) ?? readString(file.file_id_hex),
+        fileIdHex:
+          readString(file.file_hash_md4_hex) ??
+          readString(identity.file_id_hex) ??
+          readString(file.file_id_hex),
         sizeBytes: readNumber(identity.file_size) ?? readNumber(file.file_size),
         localSourceCached: file.local_source_cached === true,
-        keywordPublishQueued: file.keyword_publish_queued === true,
-        keywordPublishFailed: file.keyword_publish_failed === true,
+        keywordPublishQueued:
+          file.keyword_publish_queued === true ||
+          (readNumber(file.keyword_publish_queued) ?? 0) > 0,
+        keywordPublishFailed:
+          file.keyword_publish_failed === true ||
+          (readNumber(file.keyword_publish_failed) ?? 0) > 0,
         keywordPublishAckedCount: readNumber(file.keyword_publish_acked) ?? 0,
         sourcePublishResponseReceived: file.source_publish_response_received === true,
         queuedDownloads: readNumber(file.queued_downloads) ?? 0,
@@ -159,14 +168,16 @@ function normalizeSharedActions(actions: unknown[]): ManagedSharedActionDetail[]
     .map((entry) => {
       const action = isRecord(entry) ? entry : {};
       return {
-        kind: readString(action.kind) ?? "unknown",
+        kind: readString(action.action) ?? readString(action.kind) ?? "unknown",
         state: readString(action.state) ?? "unknown",
         fileName: readString(action.file_name),
         fileIdHex: readString(action.file_id_hex),
         error: readString(action.last_error) ?? readString(action.error),
       };
     })
-    .sort((left, right) => left.kind.localeCompare(right.kind) || left.state.localeCompare(right.state));
+    .sort(
+      (left, right) => left.kind.localeCompare(right.kind) || left.state.localeCompare(right.state),
+    );
 }
 
 function normalizeDownloads(downloads: unknown[]): ManagedDownloadDetail[] {
@@ -175,9 +186,7 @@ function normalizeDownloads(downloads: unknown[]): ManagedDownloadDetail[] {
       const download = isRecord(entry) ? entry : {};
       return {
         fileName:
-          readString(download.file_name) ??
-          readString(download.file_hash_md4_hex) ??
-          "download",
+          readString(download.file_name) ?? readString(download.file_hash_md4_hex) ?? "download",
         fileHashMd4Hex: readString(download.file_hash_md4_hex),
         state: readString(download.state) ?? "unknown",
         progressPct: readNumber(download.progress_pct),
@@ -202,12 +211,22 @@ function readNumber(value: unknown): number | undefined {
 
 function isSearchActive(state: string): boolean {
   const normalized = state.toLowerCase();
-  return normalized !== "completed" && normalized !== "complete" && normalized !== "done" && normalized !== "timed_out";
+  return (
+    normalized !== "completed" &&
+    normalized !== "complete" &&
+    normalized !== "done" &&
+    normalized !== "timed_out"
+  );
 }
 
 function isTerminalState(state: string): boolean {
   const normalized = state.toLowerCase();
-  return normalized === "completed" || normalized === "complete" || normalized === "done" || normalized === "failed";
+  return (
+    normalized === "completed" ||
+    normalized === "complete" ||
+    normalized === "done" ||
+    normalized === "failed"
+  );
 }
 
 function pluralize(count: number, noun: string): string {

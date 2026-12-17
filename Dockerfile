@@ -1,6 +1,6 @@
 FROM rust:1-bookworm AS rust-builder
 
-ARG RUST_MULE_REPO=https://github.com/DarkmodeBrewing/rust-mule.git
+ARG RUST_MULE_REPO=https://github.com/DarkmodeTools/rust-mule.git
 ARG RUST_MULE_REF=main
 
 RUN apt-get update && apt-get install -y \
@@ -52,7 +52,7 @@ RUN mkdir -p /data /data/logs /data/mule-doctor \
 
 ENV NODE_ENV=production
 ENV RUST_MULE_API_URL=http://127.0.0.1:17835
-ENV RUST_MULE_TOKEN_PATH=/data/token
+ENV RUST_MULE_TOKEN_PATH=/data/api.token
 ENV RUST_MULE_LOG_PATH=/data/logs/rust-mule.log
 ENV RUST_MULE_SOURCE_PATH=/opt/rust-mule
 ENV MULE_DOCTOR_DATA_DIR=/data/mule-doctor
